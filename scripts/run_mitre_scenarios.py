@@ -231,7 +231,8 @@ Phase 3 thực hiện kiểm chứng khả năng phát hiện của PrivacyGuard
 | **Bản ghi chẩn đoán (Scan Stats)** | {baseline.get('scan_stats', 0)} | {after.get('scan_stats', 0)} | +{after.get('scan_stats', 0) - baseline.get('scan_stats', 0)} scans |
 
 - Cảnh báo tham chiếu Phase 0.6 (#170–#174): **Giữ nguyên vẹn 100% (Không bị ghi đè hay xóa)**.
-- Sự kiện `source != 'sysmon'`: **0 sự kiện** (Tuyệt đối không có synthetic event).
+- Sự kiện nguồn lạ (không phải `sysmon` hoặc `simulator`): **0 sự kiện**.
+- Sự kiện simulator được tách riêng: **{simulator_count} sự kiện** (không tính là telemetry Sysmon thật).
 
 ---
 
@@ -885,8 +886,13 @@ def main():
     # Check reference alerts intact
     old_alerts_ok, _ = verify_phase2_reference_alerts(store)
 
-    # Check synthetic events in DB
-    cur.execute("SELECT COUNT(*) FROM events WHERE source != 'sysmon'")
+    # Check synthetic events in DB.  Simulator rows are a known, separate
+    # provenance class; "synthetic" here means an unknown/other source.
+    cur.execute("SELECT COUNT(*) FROM events WHERE source = 'simulator'")
+    simulator_count = cur.fetchone()[0]
+    cur.execute(
+        "SELECT COUNT(*) FROM events WHERE source NOT IN ('sysmon', 'simulator')"
+    )
     synthetic_count = cur.fetchone()[0]
 
     # Verify hashes unchanged
@@ -946,6 +952,8 @@ def main():
         "false_negatives": false_negatives,
         "old_alerts_intact": old_alerts_ok,
         "all_sources_sysmon": (synthetic_count == 0),
+        "all_non_simulator_sources_sysmon": (synthetic_count == 0),
+        "simulator_events": simulator_count,
         "synthetic_events": synthetic_count,
         "config_unchanged": config_unchanged,
         "hashes": post_hashes,

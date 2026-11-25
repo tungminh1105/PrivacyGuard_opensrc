@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS events (
   dest_port INTEGER,
   proto TEXT,
   nbytes INTEGER DEFAULT 0,
-  source TEXT DEFAULT 'sysmon',
+  source TEXT DEFAULT 'unknown',
   extra_json TEXT DEFAULT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
@@ -161,7 +161,7 @@ class EventStore:
             cur.execute("PRAGMA table_info(events)")
             cols = [col[1] for col in cur.fetchall()]
             if "source" not in cols and cols:
-                cur.execute("ALTER TABLE events ADD COLUMN source TEXT DEFAULT 'sysmon'")
+                cur.execute("ALTER TABLE events ADD COLUMN source TEXT DEFAULT 'unknown'")
                 self.conn.commit()
         except Exception as e:
             logger.debug("Migration check on events source failed: %s", e)
@@ -246,7 +246,7 @@ class EventStore:
                 int(e["dest_port"]) if e.get("dest_port") is not None else None,
                 e.get("proto"),
                 int(e.get("nbytes", 0)),
-                str(e.get("source", "sysmon")),
+                str(e.get("source", "unknown")),
                 extra,
             ))
 

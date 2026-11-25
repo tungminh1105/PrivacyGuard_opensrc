@@ -113,5 +113,14 @@ Because Sysmon lacks a `file_read` event provider (as detailed in Limitation 1),
 - **Flow-Level Inspection for Compressed Archives**:
   - In T1560.001, PrivacyGuard detects exfiltration at the causal network flow level (sensitive file creation followed by bulk socket send by the same process lineage), without decompressing or inspecting ZIP payload contents.
 
+---
+
+## 12. Telemetry Provenance and Synthetic-row Labelling
+
+- **Previous defect (fixed in Upgrade 2)**: `DatasetGenerator.run_simulations()` wrote synthetic events without an explicit `source`, while `EventStore.insert_events_batch()` silently defaulted missing provenance to `'sysmon'`. This could make simulator evidence indistinguishable from authentic Sysmon telemetry in mixed databases.
+- **Fix**: synthetic rows are now tagged `source='simulator'` at the producer. The store default is `'unknown'`; authentic collector rows are explicitly tagged `source='sysmon'`; CLI test-real rows are explicitly tagged `source='synthetic'`.
+- **Evidence rule**: FPR and other real-telemetry claims must query only `source='sysmon'`. Simulator-based model evaluation must query only `source='simulator'` (or the explicitly documented synthetic test source).
+- **Legacy data**: databases created before this fix may contain simulator rows labelled `'sysmon'`. They must not be used as real-traffic evidence without a documented migration/relabelling step and a backup.
+
 
 

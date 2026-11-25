@@ -10,6 +10,7 @@ import logging
 import math
 import os
 import statistics
+from bisect import bisect_left, bisect_right
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -334,6 +335,86 @@ class SlidingWindowFeatureExtractor:
 
         return records
 
+    def extract_windows_fast(
+        self,
+        events: List[Dict[str, Any]],
+        processes: Optional[List[Dict[str, Any]]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Bisect-based equivalent of extract_windows for large historical DBs.
+
+        The legacy implementation scanned every event and every global process
+        key for every 15-second window.  On a multi-month database that is
+        quadratic and can take hours.  This version uses the timestamp index
+        and only considers process keys (and their ancestors) actually present
+        in the window.  It preserves the same window records for non-empty
+        windows.
+        """
+        if not events:
+            return []
+
+        hierarchy = ProcessHierarchy(processes or [])
+        proc_meta_map: Dict[str, Dict[str, Any]] = {}
+        if processes:
+            for p in processes:
+                pk = p.get("proc_key")
+                if pk:
+                    proc_meta_map[str(pk).strip().lower()] = p
+
+        sorted_events = sorted(events, key=lambda e: float(e.get("ts", 0.0)))
+        ts_list = [float(e.get("ts", 0.0)) for e in sorted_events]
+        t_min = ts_list[0]
+        t_max = ts_list[-1]
+        family_cache: Dict[str, Set[str]] = {}
+        records: List[Dict[str, Any]] = []
+
+        curr_start = t_min
+        while curr_start <= t_max:
+            curr_end = curr_start + self.window_sec
+            lo = bisect_left(ts_list, curr_start)
+            hi = bisect_right(ts_list, curr_end)
+            if lo < hi:
+                window_slice = sorted_events[lo:hi]
+                candidates: Set[str] = set()
+                for e in window_slice:
+                    pk = str(e.get("proc_key", "")).strip().lower()
+                    while pk and pk not in candidates:
+                        candidates.add(pk)
+                        pk = hierarchy.parent_map.get(pk, "")
+                for root_pk in candidates:
+                    family = family_cache.get(root_pk)
+                    if family is None:
+                        family = hierarchy.get_family_keys(root_pk)
+                        family_cache[root_pk] = family
+                    family_events = [
+                        e for e in window_slice
+                        if str(e.get("proc_key", "")).strip().lower() in family
+                    ]
+                    if family_events:
+                        g = build_provenance_graph(
+                            family_events, delta_t_sec=self.delta_t_provenance
+                        )
+                        f_dict = extract_window_features(
+                            proc_key=root_pk,
+                            window_events=family_events,
+                            t_start=curr_start,
+                            t_end=curr_end,
+                            proc_info=proc_meta_map.get(root_pk),
+                            intel_tracker=self.intel_tracker,
+                            provenance_graph=g,
+                        )
+                        vector = features_to_vector(f_dict)
+                        records.append({
+                            "proc_key": root_pk,
+                            "t_start": curr_start,
+                            "t_end": curr_end,
+                            "features": f_dict,
+                            "vector": vector,
+                            "n_events": len(family_events),
+                        })
+            curr_start += self.step_sec
+
+        return records
+
     def extract_from_db(
         self,
         db_path: str,
@@ -357,4 +438,4 @@ class SlidingWindowFeatureExtractor:
         finally:
             conn.close()
 
-        return self.extract_windows(events=events, processes=processes)
+        return self.extract_windows_fast(events=events, processes=processes)

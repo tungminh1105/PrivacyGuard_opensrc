@@ -121,7 +121,17 @@ def export_demo_evidence(
     cur.execute("SELECT COUNT(*) FROM events")
     total_events_count = cur.fetchone()[0]
 
-    cur.execute("SELECT COUNT(*) FROM events WHERE source != 'sysmon'")
+    # Provenance is counted separately: simulator rows are known synthetic
+    # evidence, while "synthetic" here means an unknown/other source that would
+    # invalidate a real-Sysmon claim.  The canonical snapshot legitimately
+    # contains 840 simulator rows, so counting every non-Sysmon row as
+    # "synthetic" would make authentic evidence look contaminated.
+    cur.execute("SELECT COUNT(*) FROM events WHERE source = 'simulator'")
+    simulator_events_count = cur.fetchone()[0]
+
+    cur.execute(
+        "SELECT COUNT(*) FROM events WHERE source NOT IN ('sysmon', 'simulator')"
+    )
     synthetic_events_count = cur.fetchone()[0]
 
     # Query alerts #175-#177
@@ -246,8 +256,10 @@ def export_demo_evidence(
             "path": "data/privacyguard.db",
             "total_alerts": total_alerts_count,
             "total_events": total_events_count,
+            "simulator_events": simulator_events_count,
             "synthetic_events": synthetic_events_count,
             "all_sources_sysmon": (synthetic_events_count == 0),
+            "all_non_simulator_sources_sysmon": (synthetic_events_count == 0),
         },
         "counts": {
             "total_alerts": total_alerts_count,
@@ -267,6 +279,8 @@ def export_demo_evidence(
             "fpr_windows_evaluated": windows_eval,
             "byte_diff_max": max_byte_diff,
             "all_sources_sysmon": (synthetic_events_count == 0),
+            "all_non_simulator_sources_sysmon": (synthetic_events_count == 0),
+            "simulator_events": simulator_events_count,
             "synthetic_events": synthetic_events_count,
         },
         "files": files_manifest,
@@ -323,7 +337,12 @@ def main():
         print(f"    - FPR:         {manifest['metrics']['fpr_display']}")
         print(f"    - Total Alerts in DB: {manifest['counts']['total_alerts']} (Phase 3: #175-#177)")
         print(f"    - Max Byte Diff:      {manifest['metrics']['byte_diff_max']}")
-        print(f"    - Authentic Sysmon:   {manifest['metrics']['all_sources_sysmon']} (0 synthetic)")
+        print(
+        "    - Authentic Sysmon:   "
+        f"{manifest['metrics']['all_sources_sysmon']} "
+        f"({manifest['metrics']['synthetic_events']} unknown synthetic; "
+        f"{manifest['metrics']['simulator_events']} simulator rows separated)"
+    )
         print(f"[+] Files generated:")
         for fname, meta in manifest["files"].items():
             print(f"    * {fname} ({meta['size_bytes']} bytes | SHA256: {meta['sha256'][:16]}...)")

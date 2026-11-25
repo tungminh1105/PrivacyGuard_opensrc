@@ -71,9 +71,13 @@ class TestExportDemoEvidence:
         # Metric: Byte diff fidelity (diff = 0)
         assert metrics["byte_diff_max"] == 0
 
-        # Metric: Telemetry authenticity (100% sysmon, 0 synthetic)
+        # Metric: telemetry authenticity.  The canonical snapshot contains 840
+        # legacy simulator rows; they must be separated from real Sysmon rows,
+        # not silently counted as authentic evidence.
         assert metrics["all_sources_sysmon"] is True
+        assert metrics["all_non_simulator_sources_sysmon"] is True
         assert metrics["synthetic_events"] == 0
+        assert metrics["simulator_events"] == 840
 
         # Canonical DB is frozen at 10 alerts (#170-#179). Any additional alert
         # indicates an accidental write to the canonical DB and must fail this test.

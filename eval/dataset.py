@@ -277,6 +277,13 @@ class DatasetGenerator:
                         "type": "proc_end",
                     })
 
+                    # Tag every synthetic telemetry row at the producer.  The
+                    # store must never guess provenance: synthetic rows used to
+                    # fall through to the legacy "sysmon" default, which made
+                    # simulator evidence look like authentic Sysmon telemetry.
+                    for ev in events_batch:
+                        ev["source"] = "simulator"
+
                     store.insert_events_batch(events_batch)
 
                     # Append to ground truth records
@@ -456,6 +463,10 @@ class DatasetGenerator:
             "train": to_dataset(train_samples),
             "val": to_dataset(val_samples),
             "test": to_dataset(test_samples),
+            # Full labelled window set for group-aware cross-validation.  The
+            # legacy train/val/test fields above are kept unchanged so old
+            # results remain comparable.
+            "all": to_dataset(labeled_windows),
         }
 
         logger.info(
