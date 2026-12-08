@@ -1,0 +1,359 @@
+# PrivacyGuard Configuration
+
+database:
+  db_path: "data/privacyguard.db"
+  wal_mode: true
+  batch_size: 500
+  flush_interval_sec: 1.0
+
+sysmon:
+  channel: "Microsoft-Windows-Sysmon/Operational"
+  events:
+    process_create:
+      event_id: 1
+      type: "proc_start"
+      fields:
+        utc_time: "UtcTime"
+        process_guid: "ProcessGuid"
+        process_id: "ProcessId"
+        image: "Image"
+        parent_process_guid: "ParentProcessGuid"
+        parent_process_id: "ParentProcessId"
+        command_line: "CommandLine"
+        user: "User"
+    network_connect:
+      event_id: 3
+      type: "net_connect"
+      fields:
+        utc_time: "UtcTime"
+        process_guid: "ProcessGuid"
+        process_id: "ProcessId"
+        image: "Image"
+        protocol: "Protocol"
+        dest_ip: "DestinationIp"
+        dest_port: "DestinationPort"
+    process_terminate:
+      event_id: 5
+      type: "proc_end"
+      fields:
+        utc_time: "UtcTime"
+        process_guid: "ProcessGuid"
+        process_id: "ProcessId"
+        image: "Image"
+        user: "User"
+    file_create:
+      event_id: 11
+      type: "file_create"
+      fields:
+        utc_time: "UtcTime"
+        process_guid: "ProcessGuid"
+        process_id: "ProcessId"
+        image: "Image"
+        target_filename: "TargetFilename"
+        creation_utc_time: "CreationUtcTime"
+        user: "User"
+    dns_query:
+      event_id: 22
+      type: "dns_query"
+      fields:
+        utc_time: "UtcTime"
+        process_guid: "ProcessGuid"
+        process_id: "ProcessId"
+        image: "Image"
+        query_name: "QueryName"
+        query_results: "QueryResults"
+        query_status: "QueryStatus"
+        user: "User"
+
+noise_filters:
+  enabled: true
+  drop_patterns:
+    - "C:\\Windows\\Prefetch"
+    - "C:\\Windows\\WinSxS"
+    - "$Mft"
+    - "pagefile.sys"
+    - "swapfile.sys"
+    - "\\Microsoft\\Windows\\Recent\\"
+  tag_patterns:
+    - "\\AppData\\Local\\Temp"
+    - "\\AppData\\Local\\Packages\\"
+    - "\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache"
+    - "Code Cache"
+    - "\\AppData\\Local\\Microsoft\\Edge\\User Data\\Default\\Cache"
+    - "\\AppData\\Local\\Microsoft\\Windows\\INetCache"
+  ignore_processes:
+    - "privacyguard.exe"
+    - "collector"
+    - "streamlit"
+  dns_noise_domains:
+    - "localhost"
+    - ".localhost"
+    - ".local"
+    - ".microsoft.com"
+    - ".windows.com"
+    - ".windowsupdate.com"
+    - ".msftconnecttest.com"
+    - ".msftncsi.com"
+    - ".in-addr.arpa"
+    - ".ip6.arpa"
+
+realtime_guard:
+  min_exfil_bytes: 1024
+  alert_cooldown_sec: 600
+  lookback_sec: 120
+  max_lookback_sec: 180
+
+simulator:
+  receiver_host: "127.0.0.1"
+  receiver_port: 8765
+  scenario5_port: 443
+  fake_docs_dir: "data/FakeDocuments"
+  fake_cloud_dir: "data/fake_cloud"
+  ground_truth_path: "data/ground_truth.csv"
+
+sensitive_paths:
+  exclude_directories:
+    - "AppData\\Local\\Temp"
+    - "AppData\\Local\\Microsoft\\Edge"
+    - "AppData\\Local\\Google"
+    - "AppData\\Local\\Packages"
+    - "data\\pytest_tmp"
+    - "build"
+    - "dist"
+    - ".venv"
+    - "__pycache__"
+  directories:
+    - "Documents"
+    - "FakeDocuments"
+    - "Desktop"
+    - "Downloads"
+    - "Pictures"
+    - ".ssh"
+    - ".aws"
+  file_patterns:
+    - "Login Data"
+    - "Cookies"
+    - "Local State"
+    - "Web Data"
+    - "credential"
+    - "password"
+    - "token"
+    - "secret"
+    - "hop_dong"
+    - "bang_luong"
+    - "bao_cao"
+    - "cmnd"
+    - "can_cuoc"
+    - "sao_ke"
+  sensitive_extensions:
+    - ".docx"
+    - ".xlsx"
+    - ".pdf"
+    - ".kdbx"
+    - ".pem"
+    - ".key"
+    - ".ppk"
+    - ".pfx"
+    - ".p12"
+    - ".env"
+    - ".csv"
+  zero_score_patterns:
+    - "C:\\Windows\\System32"
+    - "C:\\Windows\\WinSxS"
+    - "C:\\Windows\\Prefetch"
+
+threat_intel:
+  tracker_domains:
+    - "google-analytics.com"
+    - "doubleclick.net"
+    - "facebook.net"
+    - "telemetry"
+    - "metrics"
+    - "adservice"
+
+scam_intel:
+  alert_threshold: 40
+  lookback_sec: 600
+  remote_lookback_sec: 600
+  cooldown_sec: 600
+  brand_keywords:
+    - "vneid"
+    - "dichvucong"
+    - "thue"
+    - "congan"
+    - "vietcombank"
+    - "techcombank"
+    - "bidv"
+    - "mbbank"
+    - "agribank"
+    - "vietinbank"
+    - "momo"
+    - "shopee"
+  risky_tlds:
+    - ".xyz"
+    - ".top"
+    - ".vip"
+    - ".click"
+    - ".tk"
+    - ".online"
+    - ".site"
+    - ".cc"
+    - ".icu"
+    - ".buzz"
+    - ".loan"
+    - ".work"
+    - ".rest"
+    - ".cam"
+    - ".quest"
+    - ".monster"
+    - ".cfd"
+    - ".sbs"
+    - ".cyou"
+  official_domains:
+    - "vneid.gov.vn"
+    - "dichvucong.gov.vn"
+    - "gdt.gov.vn"
+    - "mof.gov.vn"
+    - "congan.gov.vn"
+    - "vietcombank.com.vn"
+    - "techcombank.com.vn"
+    - "bidv.com.vn"
+    - "mbbank.com.vn"
+    - "agribank.com.vn"
+    - "vietinbank.vn"
+    - "momo.vn"
+    - "shopee.vn"
+  trusted_download_domains:
+    - "microsoft.com"
+    - "google.com"
+    - "bluestacks.com"
+    - "adobe.com"
+    - "mozilla.org"
+    - "apple.com"
+  trusted_domains:
+    - "steamserver.net"
+    - "steampowered.com"
+    - "steamcommunity.com"
+    - "steamstatic.com"
+    - "valve.net"
+    - "discord.com"
+    - "discordapp.com"
+    - "discord.gg"
+    - "riotgames.com"
+    - "pvp.net"
+    - "garena.com"
+    - "garena.vn"
+    - "github.com"
+    - "githubusercontent.com"
+    - "googleapis.com"
+    - "gstatic.com"
+    - "google.com"
+    - "cloudflare.com"
+    - "cloudfront.net"
+    - "amazonaws.com"
+    - "akamaiedge.net"
+    - "akamaihd.net"
+    - "fastly.net"
+    - "azureedge.net"
+    - "zalo.me"
+    - "zdn.vn"
+    - "facebook.com"
+    - "fbcdn.net"
+    - "messenger.com"
+    - "tiktokcdn.com"
+    - "apple.com"
+    - "icloud.com"
+    - "nvidia.com"
+    - "intel.com"
+    - "openai.com"
+    - "anthropic.com"
+  scam_domains:
+    - "dichvucong-vneid.xyz"
+    - "vneid-capnhat.xyz"
+    - "vneid-xacthuc.top"
+    - "dichvucong-baomat.vip"
+  suspicious_download_extensions:
+    - ".exe"
+    - ".msi"
+    - ".scr"
+    - ".bat"
+    - ".cmd"
+    - ".ps1"
+    - ".vbs"
+    - ".lnk"
+    - ".apk"
+    - ".zip"
+    - ".rar"
+    - ".7z"
+  archive_extensions:
+    - ".zip"
+    - ".rar"
+    - ".7z"
+  suspicious_filename_keywords:
+    - "vneid"
+    - "capnhat"
+    - "hoadon"
+    - "baohiem"
+    - "thue"
+    - "nganhang"
+    - "xacthuc"
+    - "hoso"
+    - "dichvucong"
+    - "otp"
+    - "trungthuong"
+    - "nhanqua"
+  suspicious_domain_keywords:
+    - "login"
+    - "verify"
+    - "xacthuc"
+    - "capnhat"
+    - "hotro"
+    - "khuyenmai"
+    - "nhanqua"
+    - "trungthuong"
+    - "otp"
+    - "banking"
+    - "support"
+    - "security"
+    - "account"
+  remote_tools:
+    - "ultraviewer"
+    - "anydesk"
+    - "teamviewer"
+    - "rustdesk"
+    - "screenconnect"
+    - "ammyy"
+    - "supremo"
+  browser_processes:
+    - "chrome.exe"
+    - "msedge.exe"
+    - "firefox.exe"
+    - "coccoc.exe"
+    - "zalo.exe"
+    - "telegram.exe"
+  loader_processes:
+    - "powershell.exe"
+    - "pwsh.exe"
+    - "mshta.exe"
+    - "wscript.exe"
+    - "cscript.exe"
+    - "cmd.exe"
+  loader_flags:
+    - "-enc"
+    - "-encodedcommand"
+    - "iwr"
+    - "irm"
+    - "downloadstring"
+    - "invoke-webrequest"
+    - "invoke-restmethod"
+    - "frombase64string"
+    - "windowstyle hidden"
+    - "-w hidden"
+    - "bypass"
+  download_dirs:
+    - "Downloads"
+    - "Desktop"
+    - "Temp"
+    - "FakeDocuments"
+
+
