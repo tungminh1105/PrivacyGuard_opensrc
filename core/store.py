@@ -69,6 +69,8 @@ CREATE TABLE IF NOT EXISTS alerts (
   evidence TEXT,
   status TEXT DEFAULT 'new'
 );
+CREATE INDEX IF NOT EXISTS idx_alerts_ts ON alerts(ts);
+CREATE INDEX IF NOT EXISTS idx_alerts_detector_ts ON alerts(detector, ts);
 
 CREATE TABLE IF NOT EXISTS file_zones (
   path TEXT PRIMARY KEY,
@@ -113,6 +115,11 @@ CREATE TABLE IF NOT EXISTS scan_stats (
   details_json TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_scan_stats_ts ON scan_stats(ts);
+
+CREATE TABLE IF NOT EXISTS trusted_domains (
+  domain TEXT PRIMARY KEY,
+  added_ts REAL NOT NULL
+);
 """
 
 
@@ -125,7 +132,7 @@ class EventStore:
         else:
             self.db_path = resolve_path(db_path)
         self._ensure_dir()
-        self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        self.conn = sqlite3.connect(self.db_path, timeout=5.0, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self._init_db(wal_mode=wal_mode)
         self.existing_record_ids: Set[int] = self._load_existing_record_ids()
@@ -139,6 +146,7 @@ class EventStore:
     def _init_db(self, wal_mode: bool = True) -> None:
         """Initialize database tables, indexes, and journal mode."""
         cur = self.conn.cursor()
+        cur.execute("PRAGMA busy_timeout=3000;")
         if wal_mode:
             cur.execute("PRAGMA journal_mode=WAL;")
             cur.execute("PRAGMA synchronous=NORMAL;")
@@ -540,6 +548,70 @@ class EventStore:
             if dest_matches and file_matches:
                 return True
 
+        return False
+
+    def add_trusted_domain(self, domain: str) -> None:
+        """Persist a user-trusted domain to the local whitelist."""
+        clean = str(domain or "").strip().lower().lstrip("*.")
+        if not clean or clean in ("127.0.0.1", "localhost"):
+            return
+        with self.conn:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO trusted_domains (domain, added_ts) VALUES (?, ?)",
+                (clean, time.time()),
+            )
+
+    def get_trusted_domains(self) -> List[str]:
+        """Return all user-trusted domains from local whitelist."""
+        cur = self.conn.cursor()
+        cur.execute("SELECT domain FROM trusted_domains ORDER BY added_ts DESC")
+        return [str(r[0]) for r in cur.fetchall() if r[0]]
+
+    def clear_trusted_domains(self) -> int:
+        """Clear all user-trusted domains from local whitelist."""
+        with self.conn:
+            cur = self.conn.execute("DELETE FROM trusted_domains")
+            return int(cur.rowcount or 0)
+
+    def mark_alert_reviewed(self, alert_id: Optional[int]) -> int:
+        """Mark a specific alert as reviewed."""
+        if alert_id is None:
+            return 0
+        with self.conn:
+            cur = self.conn.execute(
+                "UPDATE alerts SET status = 'reviewed' WHERE id = ?",
+                (int(alert_id),),
+            )
+            return int(cur.rowcount or 0)
+
+    def has_recent_scam_alert(
+        self,
+        signature: str,
+        cooldown_sec: float = 600.0,
+        now: Optional[float] = None,
+    ) -> bool:
+        """Check whether an Anti-Scam alert with the same stable signature is recent.
+
+        Anti-Scam uses a separate cooldown from the data-exfiltration branch so a
+        phishing-domain alert cannot be suppressed by an unrelated exfiltration
+        alert (and vice versa).
+        """
+        if not signature:
+            return False
+        cur_ts = now if now is not None else time.time()
+        t_cutoff = cur_ts - float(cooldown_sec)
+        cur = self.conn.cursor()
+        cur.execute(
+            "SELECT evidence FROM alerts WHERE detector = ? AND ts >= ? ORDER BY ts DESC",
+            ("AntiScamEngine", t_cutoff),
+        )
+        for row in cur.fetchall():
+            try:
+                ev = json.loads(row[0]) if isinstance(row[0], str) else (row[0] or {})
+            except Exception:
+                continue
+            if str(ev.get("scam_signature") or "") == str(signature):
+                return True
         return False
 
     def get_max_receiver_log_id(self) -> int:

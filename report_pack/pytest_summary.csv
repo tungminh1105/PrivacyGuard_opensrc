@@ -1,0 +1,20 @@
+test_file,test_count,scope
+tests/test_cli_regression.py,5,"Regression tests for CLI test-real DB routing, receiver logging, and dashboard stability."
+tests/test_desktop_app.py,5,Unit tests for PrivacyGuard Native Desktop GUI (ui/desktop_app[.]py).
+tests/test_dl_phishing_and_testlab.py,4,"Tests for Dual-Branch DL Phishing Detector, Light Mode Desktop App, and Test Lab."
+tests/test_explain.py,5,Unit tests for Evidence Explanation module (Phase E).
+tests/test_export_demo_evidence.py,7,Tests for Phase 4 Demo Evidence Exporter.
+tests/test_fpr_report.py,8,Unit tests for False Positive Rate (FPR) report generation and verdict evaluation.
+tests/test_guard_service.py,21,Unit tests for Real-time Guard Service and System Tray components.
+tests/test_integration.py,3,Full End-to-End Integration Tests for PrivacyGuard (Phase F).
+tests/test_live_collector.py,7,"Unit tests for live collection watermark polling, backfill filtering, and event deduplication."
+tests/test_mitre_report.py,7,Unit and integration tests for Phase 3 MITRE ATT&CK payload generator and reports.
+tests/test_models.py,7,Unit tests for PrivacyGuard Phase D models and evaluation pipeline.
+tests/test_provenance_and_features.py,7,Unit tests for PrivacyGuard Phase C: Provenance Engine and Feature Extraction.
+tests/test_realtime_sensors.py,6,Unit tests for Autonomous Realtime Multi-Sensor Anti-Scam Engine.
+tests/test_scam_detector.py,8,Tests for the realtime Anti-Scam engine (Prompt 1).
+tests/test_simulator.py,8,Unit and integration tests for PrivacyGuard Phase B Simulator.
+tests/test_store.py,4,Unit tests for EventStore SQLite storage module.
+tests/test_sysmon_parser.py,9,Unit tests for Sysmon collector and parser using real sample fixtures.
+tests/test_ui_helpers.py,4,Unit tests for PrivacyGuard No-Tech UI helpers & separation of live vs demo data.
+tests/test_upgrade2_evidence.py,3,Regression tests for the Upgrade 2 evidence-integrity changes.

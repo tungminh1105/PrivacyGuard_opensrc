@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import sqlite3
 import sys
 from typing import Optional
@@ -53,12 +54,48 @@ def get_project_root() -> str:
 PROJECT_ROOT: str = get_project_root()
 
 
+def _is_dir_writable(dir_path: str) -> bool:
+    """Return True if we can create and delete a probe file inside dir_path."""
+    try:
+        os.makedirs(dir_path, exist_ok=True)
+        probe = os.path.join(dir_path, f".pg_write_test_{os.getpid()}")
+        with open(probe, "w", encoding="ascii") as fh:
+            fh.write("ok")
+        os.remove(probe)
+        return True
+    except OSError:
+        return False
+
+
+def get_writable_app_dir() -> str:
+    """Return a writable base directory for runtime data/config in frozen mode."""
+    if not getattr(sys, "frozen", False):
+        return PROJECT_ROOT
+
+    local_data_dir = os.path.join(PROJECT_ROOT, "data")
+    if _is_dir_writable(local_data_dir):
+        return PROJECT_ROOT
+
+    local_app_data = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    fallback_dir = os.path.join(local_app_data, "PrivacyGuard")
+    os.makedirs(os.path.join(fallback_dir, "data"), exist_ok=True)
+    return os.path.abspath(fallback_dir)
+
+
 def resolve_path(p: str) -> str:
-    """Resolve any relative path against PROJECT_ROOT to guarantee an absolute path."""
+    """Resolve any relative path against PROJECT_ROOT (or writable AppData in frozen mode)."""
     if not p:
         return PROJECT_ROOT
     if os.path.isabs(p):
         return os.path.abspath(p)
+
+    norm = p.replace("/", os.sep).lstrip(".\\/")
+    if getattr(sys, "frozen", False) and (
+        norm == "data" or norm.startswith("data" + os.sep)
+    ):
+        base = get_writable_app_dir()
+        return os.path.abspath(os.path.join(base, norm))
+
     return os.path.abspath(os.path.join(PROJECT_ROOT, p))
 
 
@@ -68,8 +105,28 @@ def get_default_db_path() -> str:
 
 
 def get_default_config_path() -> str:
-    """Return absolute path to config.yaml."""
-    return resolve_path("config.yaml")
+    """Return absolute path to config.yaml, copying to writable AppData if needed."""
+    bundled = resolve_path("config.yaml")
+    if not getattr(sys, "frozen", False):
+        return bundled
+
+    meipass = getattr(sys, "_MEIPASS", None)
+    source_cfg = bundled if os.path.exists(bundled) else (
+        os.path.join(meipass, "config.yaml") if meipass else bundled
+    )
+    writable_base = get_writable_app_dir()
+    if writable_base == PROJECT_ROOT and os.path.exists(source_cfg):
+        return os.path.abspath(source_cfg)
+
+    target_cfg = os.path.join(writable_base, "config.yaml")
+    if not os.path.exists(target_cfg) and os.path.exists(source_cfg):
+        try:
+            os.makedirs(writable_base, exist_ok=True)
+            shutil.copy2(source_cfg, target_cfg)
+        except OSError as exc:
+            logger.warning("Could not copy config.yaml to %s: %s", target_cfg, exc)
+            return os.path.abspath(source_cfg)
+    return os.path.abspath(target_cfg) if os.path.exists(target_cfg) else os.path.abspath(source_cfg)
 
 
 def cleanup_dist_stray_db() -> Optional[str]:

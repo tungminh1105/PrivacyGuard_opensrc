@@ -1,14 +1,16 @@
 param(
     [string]$TargetHost = "127.0.0.1",
-    [int]$TargetPort = 8501
+    [int]$TargetPort = 8765
 )
+
+$ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host "   PRIVACYGUARD - TEST GIA LAP HANH VI DANH CAP DU LIEU     " -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 
-# 1. Thu muc tai lieu nhay cam
-$docsDir = "data\FakeDocuments"
+# 1. Thu muc tai lieu nhay cam (duong dan co dinh theo vi tri script)
+$docsDir = Join-Path $ProjectRoot "data\FakeDocuments"
 if (-not (Test-Path $docsDir)) {
     New-Item -ItemType Directory -Path $docsDir -Force | Out-Null
 }
@@ -19,7 +21,7 @@ Write-Host "[1/3] Dang mo/doc tep nhay cam: $sampleFile..." -ForegroundColor Yel
 $secretContent = "MAT - SO TAI KHOAN NGAN HANG: 0123456789 - MAT KHAU: SuperSecretPass123! " * 20
 Set-Content -Path $sampleFile -Value $secretContent -Encoding UTF8
 
-# Doc tep (Kich hoat Sysmon Event 11)
+# Doc tep (khong tao Event 11; Event 11 la FileCreate khi ghi tep o tren)
 $data = Get-Content -Path $sampleFile -Raw
 Write-Host "      -> Da doc $($data.Length) ky tu tu tep bi mat." -ForegroundColor Green
 

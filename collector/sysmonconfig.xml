@@ -3,5 +3,17 @@
     <ProcessCreate onmatch="exclude" />
     <NetworkConnect onmatch="exclude" />
     <FileCreate onmatch="exclude" />
+    <DnsQuery onmatch="exclude">
+      <QueryName condition="is">localhost</QueryName>
+      <QueryName condition="end with">.localhost</QueryName>
+      <QueryName condition="end with">.local</QueryName>
+      <QueryName condition="end with">.microsoft.com</QueryName>
+      <QueryName condition="end with">.windows.com</QueryName>
+      <QueryName condition="end with">.windowsupdate.com</QueryName>
+      <QueryName condition="end with">.msftconnecttest.com</QueryName>
+      <QueryName condition="end with">.msftncsi.com</QueryName>
+      <QueryName condition="end with">.in-addr.arpa</QueryName>
+      <QueryName condition="end with">.ip6.arpa</QueryName>
+    </DnsQuery>
   </EventFiltering>
 </Sysmon>

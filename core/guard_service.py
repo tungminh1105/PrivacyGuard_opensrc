@@ -27,7 +27,8 @@ from collector.sysmon_collector import LiveSysmonCollector, query_latest_record_
 from core.store import EventStore
 from core.provenance import build_provenance_graph
 from core.features import SlidingWindowFeatureExtractor, features_to_vector
-from core.explain import EvidenceExplainer, explain_alert, format_bytes_human
+from core.explain import EvidenceExplainer, explain_alert, format_bytes_human, get_severity_label
+from core.scam_detector import ScamDetector
 from models.rules import RuleBasedDetector
 from core.sensitive import is_sensitive_path
 
@@ -187,6 +188,7 @@ class RealtimeGuardService:
         )
         self.rule_detector = RuleBasedDetector()
         self.explainer = EvidenceExplainer()
+        self.scam_detector = ScamDetector(self.config)
         self.notifier = ToastNotifier()
 
         # Build normalized ignore_processes set (matched by basename lowercase + optional .exe)
@@ -222,6 +224,10 @@ class RealtimeGuardService:
         self._worker_thread: Optional[threading.Thread] = None
         self._alert_callbacks: List[Callable[[Dict[str, Any]], None]] = []
         self._processed_alert_keys: Set[str] = set()
+        # Realtime Anti-Scam should not alert on historical Sysmon rows that were
+        # already present before this guard instance started. Tests/manual replays
+        # may intentionally backdate this value to include synthetic context.
+        self._monitoring_since: float = time.time()
 
     def check_sysmon_status(self) -> tuple[bool, str]:
         """Check whether Sysmon operational channel is accessible or requires elevation."""
@@ -230,7 +236,7 @@ class RealtimeGuardService:
             handle = win32evtlog.EvtQuery(
                 self.collector.channel,
                 win32evtlog.EvtQueryChannelPath | win32evtlog.EvtQueryForwardDirection,
-                "*[System[(EventID=1 or EventID=3 or EventID=11)]]",
+                "*[System[(EventID=1 or EventID=3 or EventID=5 or EventID=11 or EventID=22)]]",
             )
             return True, "Active (Operational)"
         except ImportError:
@@ -429,6 +435,8 @@ class RealtimeGuardService:
             "score_below_threshold": 0,
             "duplicate": 0,
             "alerts_created": 0,
+            "scam_alerts_created": 0,
+            "scam_duplicate": 0,
         }
 
         if not ready_events:
@@ -581,6 +589,19 @@ class RealtimeGuardService:
                 proc_info=p_info,
                 provenance_graph=local_G,
             )
+            exfil_severity = get_severity_label(rule_score)
+            explanation["category"] = "DATA_EXFIL"
+            explanation["severity"] = exfil_severity
+            explanation["risk_level"] = exfil_severity
+            explanation["user_title"] = "Cảnh báo: Ứng dụng gửi dữ liệu nhạy cảm ra ngoài"
+            explanation["user_summary"] = (
+                f"Ứng dụng {proc_name} vừa gửi {format_bytes_human(bytes_sent)} dữ liệu ra ngoài "
+                f"({dest_str}) sau khi truy cập tệp quan trọng."
+            )
+            explanation["recommended_action"] = (
+                "Đóng ứng dụng đáng ngờ, ngắt kết nối mạng của ứng dụng và kiểm tra lại "
+                "các tệp nhạy cảm đã bị gửi."
+            )
 
             # Insert into alerts table
             alert_id = self.store.insert_alert(
@@ -588,7 +609,7 @@ class RealtimeGuardService:
                 proc_key=str(pk),
                 detector="RuleBased",
                 score=rule_score,
-                severity="Cao",
+                severity=exfil_severity,
                 evidence=json.dumps(explanation, ensure_ascii=False),
                 status="new",
             )
@@ -644,6 +665,107 @@ class RealtimeGuardService:
             f"Funnel mismatch: windows_created={counts['windows_created']} != total_accounted={total_accounted}"
         )
 
+        # 4b. Independent Anti-Scam track. This deliberately does NOT use the
+        # exfiltration hard gates above (min bytes / sensitive files / causal
+        # flow) and keeps its own signature cooldown to avoid alert spam.
+        scam_cfg = self.config.get("scam_intel", {}) or {}
+        scam_lookback = float(scam_cfg.get("lookback_sec", 600.0))
+        scam_cooldown = float(scam_cfg.get("cooldown_sec", 600.0))
+        scam_start_ts = max(now - scam_lookback, float(self._monitoring_since))
+        cur.execute(
+            "SELECT * FROM events WHERE ts >= ? ORDER BY ts ASC",
+            (scam_start_ts,),
+        )
+        scam_events = [dict(row) for row in cur.fetchall()]
+        file_zones = [
+            z for z in self.store.get_file_zones()
+            if float(z.get("ts") or 0.0) >= scam_start_ts
+        ]
+        try:
+            self.scam_detector.set_user_trusted_domains(self.store.get_trusted_domains())
+        except Exception:
+            pass
+        scam_findings = self.scam_detector.detect(
+            events=scam_events,
+            processes=processes,
+            file_zones=file_zones,
+            now=now,
+        )
+
+        anti_scam_alerts: List[Dict[str, Any]] = []
+        cycle_scam_signatures: Set[str] = set()
+        for finding in scam_findings:
+            signature = str(finding.get("scam_signature") or "")
+            if not signature or signature in cycle_scam_signatures:
+                counts["scam_duplicate"] += 1
+                continue
+            cycle_scam_signatures.add(signature)
+
+            if self.store.has_recent_scam_alert(
+                signature=signature,
+                cooldown_sec=scam_cooldown,
+                now=now,
+            ):
+                counts["scam_duplicate"] += 1
+                continue
+
+            evidence = dict(finding.get("evidence") or {})
+            evidence.setdefault("category", "ANTI_SCAM")
+            evidence.setdefault("scam_type", finding.get("scam_type"))
+            evidence.setdefault("user_title", finding.get("user_title"))
+            evidence.setdefault("user_summary", finding.get("user_summary"))
+            evidence.setdefault("recommended_action", finding.get("recommended_action"))
+            evidence.setdefault("score", finding.get("score"))
+            evidence.setdefault("severity", finding.get("severity"))
+            evidence.setdefault("proc_name", finding.get("proc_name"))
+            evidence.setdefault("pid", finding.get("pid"))
+            evidence.setdefault("scam_signature", signature)
+
+            # Store a 0-1 score in alerts.score for backward compatibility with
+            # the existing UI, while evidence keeps the requested 0-100 score.
+            stored_score = max(0.0, min(1.0, float(finding.get("score", 0.0)) / 100.0))
+            alert_id = self.store.insert_alert(
+                ts=now,
+                proc_key=str(finding.get("proc_key") or "unknown"),
+                detector="AntiScamEngine",
+                score=stored_score,
+                severity=str(finding.get("severity") or "Thấp"),
+                evidence=json.dumps(evidence, ensure_ascii=False),
+                status="new",
+            )
+            evidence["alert_id"] = alert_id
+            self.alert_count = self.store.count_alerts()
+            counts["scam_alerts_created"] += 1
+
+            logger.warning(
+                "[ANTI-SCAM ALERT #%d] %s | %s | Score: %.1f | %s",
+                alert_id,
+                finding.get("scam_type"),
+                finding.get("severity"),
+                float(finding.get("score", 0.0)),
+                finding.get("user_title"),
+            )
+
+            anti_scam_alerts.append({
+                "alert_id": alert_id,
+                "category": "ANTI_SCAM",
+                "scam_type": finding.get("scam_type"),
+                "score": float(finding.get("score", 0.0)),
+                "severity": finding.get("severity"),
+                "proc_name": finding.get("proc_name"),
+                "pid": finding.get("pid"),
+                "user_title": finding.get("user_title"),
+                "user_summary": finding.get("user_summary"),
+                "recommended_action": finding.get("recommended_action"),
+                "evidence": evidence,
+            })
+
+            for cb in self._alert_callbacks:
+                try:
+                    cb(evidence)
+                except Exception as err:
+                    logger.debug("Anti-Scam callback error: %s", err)
+
         # Record diagnostic stats for the scan cycle
         self.store.insert_scan_stats(counts)
         self.latest_scan_stats = counts
@@ -695,7 +817,28 @@ class RealtimeGuardService:
             else:
                 self.toast_warning = None
 
-        return len(detected_alerts)
+        # 7. Anti-Scam Toast uses the friendly fields directly so non-technical
+        # users see the same message that will be shown in the Prompt 2 UI.
+        if self.enable_toast and anti_scam_alerts:
+            top_scam = max(anti_scam_alerts, key=lambda a: float(a.get("score", 0.0)))
+            t_title = str(top_scam.get("user_title") or "[PrivacyGuard] Cảnh báo lừa đảo")
+            t_msg = str(top_scam.get("user_summary") or "")
+            if len(anti_scam_alerts) > 1:
+                t_msg += f" (Và {len(anti_scam_alerts) - 1} cảnh báo lừa đảo khác.)"
+            delivered = self.notifier.notify(
+                title=t_title,
+                message=t_msg,
+                launch_url="http://localhost:8501",
+            )
+            if not delivered:
+                self.toast_warning = (
+                    f"⚠️ Toast Windows bị chặn bởi OS ({getattr(self.notifier, 'last_fail_reason', 'Muted')}). "
+                    f"Cảnh báo lừa đảo ({len(anti_scam_alerts)} vụ) đã được lưu đầy đủ vào Database."
+                )
+            else:
+                self.toast_warning = None
+
+        return len(detected_alerts) + len(anti_scam_alerts)
 
     def _guard_loop(self) -> None:
         """Background continuous surveillance loop."""

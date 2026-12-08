@@ -1,6 +1,6 @@
 """Sysmon collector and parser module for PrivacyGuard.
 
-Collects and parses Windows Sysmon operational logs (Event ID 1, 3, 5, 11).
+Collects and parses Windows Sysmon operational logs (Event ID 1, 3, 5, 11, 22).
 Normalizes events into the schema specified in SPEC Section 4.
 Uses EventRecordID watermark polling every 1 second (no callback/subscription).
 Filters collector process and Sysmon binary events.
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import ipaddress
 import json
 import logging
 import os
@@ -99,6 +100,20 @@ DEFAULT_CONFIG: Dict[str, Any] = {
                     "user": "User",
                 },
             },
+            "dns_query": {
+                "event_id": 22,
+                "type": "dns_query",
+                "fields": {
+                    "utc_time": "UtcTime",
+                    "process_guid": "ProcessGuid",
+                    "process_id": "ProcessId",
+                    "image": "Image",
+                    "query_name": "QueryName",
+                    "query_results": "QueryResults",
+                    "query_status": "QueryStatus",
+                    "user": "User",
+                },
+            },
         },
     },
     "noise_filters": {
@@ -120,6 +135,18 @@ DEFAULT_CONFIG: Dict[str, Any] = {
             "\\AppData\\Local\\Microsoft\\Windows\\INetCache",
         ],
         "ignore_processes": ["privacyguard.exe", "collector", "streamlit"],
+        "dns_noise_domains": [
+            "localhost",
+            ".localhost",
+            ".local",
+            ".microsoft.com",
+            ".windows.com",
+            ".windowsupdate.com",
+            ".msftconnecttest.com",
+            ".msftncsi.com",
+            ".in-addr.arpa",
+            ".ip6.arpa",
+        ],
     },
     "simulator": {
         "receiver_host": "127.0.0.1",
@@ -198,6 +225,22 @@ def extract_domain(url: Optional[str]) -> str:
     except Exception:
         pass
     return "unknown"
+
+
+def extract_first_ip(query_results: Optional[str]) -> Optional[str]:
+    """Return the first IP address found in Sysmon QueryResults."""
+    if not query_results:
+        return None
+    for token in re.split(r"[;\s]+", str(query_results)):
+        token = token.strip().strip(";,").strip("[]")
+        if not token:
+            continue
+        try:
+            ipaddress.ip_address(token)
+            return token
+        except ValueError:
+            continue
+    return None
 
 
 def parse_zone_identifier_content(content: str) -> Dict[str, str]:
@@ -303,7 +346,8 @@ class SysmonParser:
             "ParentImage", "ParentCommandLine", "ParentUser", "Protocol", "Initiated",
             "SourceIsIpv6", "SourceIp", "SourceHostname", "SourcePort", "SourcePortName",
             "DestinationIsIpv6", "DestinationIp", "DestinationHostname", "DestinationPort",
-            "DestinationPortName", "TargetFilename", "CreationUtcTime"
+            "DestinationPortName", "TargetFilename", "CreationUtcTime",
+            "QueryName", "QueryResults", "QueryStatus"
         })
 
     def check_drop_reason(self, event: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
@@ -332,6 +376,16 @@ class SysmonParser:
         filters = self.config.get("noise_filters", {})
         if not filters.get("enabled", True):
             return None, None
+
+        # DNS-specific noise filter: drop routine Windows/Microsoft/local queries
+        if event.get("type") == "dns_query":
+            query_name = str(event.get("path") or "").strip().lower().rstrip(".")
+            for suffix in filters.get("dns_noise_domains", []) or []:
+                s = str(suffix).strip().lower()
+                if not s:
+                    continue
+                if query_name == s.lstrip(".") or query_name.endswith(s):
+                    return "drop_pattern", f"dns_noise:{suffix}"
 
         drop_patterns = filters.get("drop_patterns")
         if drop_patterns is None:
@@ -460,6 +514,16 @@ class SysmonParser:
                 "start_ts": ts,
                 "end_ts": None,
             }
+            # Keep command-line / parent context in events.extra_json without
+            # changing the SQLite schema. Anti-Scam uses this for LOLBin and
+            # remote-control correlation.
+            extra_json.update({
+                "image": exe_path,
+                "command_line": fields.get("CommandLine"),
+                "parent_image": fields.get("ParentImage"),
+                "parent_command_line": fields.get("ParentCommandLine"),
+                "user": fields.get("User"),
+            })
 
         elif event_id == 5:  # ProcessTerminate
             path = fields.get(image_field)
@@ -484,6 +548,28 @@ class SysmonParser:
                 src_port = None
             if src_port is not None:
                 extra_json["src_port"] = src_port
+
+        elif event_id == 22:  # DnsQuery
+            query_name_field = field_map.get("query_name", "QueryName")
+            query_results_field = field_map.get("query_results", "QueryResults")
+            query_status_field = field_map.get("query_status", "QueryStatus")
+
+            query_name = fields.get(query_name_field, "").strip().lower().rstrip(".")
+            if not query_name:
+                return None, None, None
+
+            query_results = fields.get(query_results_field, "").strip()
+            query_status = fields.get(query_status_field, "").strip()
+            path = query_name
+            dest_ip = extract_first_ip(query_results)
+            dest_port = 53
+            proto = "dns"
+            extra_json.update({
+                "query_name": query_name,
+                "query_results": query_results,
+                "query_status": query_status,
+                "image": fields.get(image_field),
+            })
 
         elif event_id == 11:  # FileCreate
             target_fn_field = field_map.get("target_filename", "TargetFilename")
@@ -551,6 +637,8 @@ class SysmonParser:
             eid = 1
         elif "Network connection detected:" in block:
             eid = 3
+        elif "Dns query:" in block or "DNS query:" in block:
+            eid = 22
         elif "Process terminated:" in block:
             eid = 5
 

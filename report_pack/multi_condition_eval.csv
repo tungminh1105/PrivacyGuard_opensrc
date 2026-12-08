@@ -1,0 +1,31 @@
+case_id,group,scenario,input_defanged,sensor,dl_score_100,final_score_100,predicted_alert,expected_alert,correct,scam_type,latency_ms
+A01,A_Clean,Infra/Game CDN,p2p-sgp1[.]discovery.steamserver[.]net,DL+ScamDetector,35.7,0.0,False,False,True,BENIGN,1.144
+A02,A_Clean,Cloud Storage CDN,s3-ap-southeast-1[.]amazonaws.com,DL+ScamDetector,4.8,0.0,False,False,True,BENIGN,1.446
+A03,A_Clean,VN Static CDN,cdn-01[.]static.zdn[.]vn,DL+ScamDetector,30.9,0.0,False,False,True,BENIGN,1.284
+A04,A_Clean,Social Media CDN,edge-chat[.]messenger.com,DL+ScamDetector,13.2,0.0,False,False,True,BENIGN,1.07
+A05,A_Clean,Social Image CDN,scontent[.]fsgn5-2[.]fna.fbcdn[.]net,DL+ScamDetector,22.2,0.0,False,False,True,BENIGN,1.065
+A06,A_Clean,Chat CDN,update-cdn[.]discordapp.com,DL+ScamDetector,24.6,0.0,False,False,True,BENIGN,1.014
+A07,A_Clean,Game Patch Server,dl-1[.]riotgames.com,DL+ScamDetector,35.4,0.0,False,False,True,BENIGN,1.023
+A08,A_Clean,Dev Assets CDN,assets-v3[.]github.com,DL+ScamDetector,1.2,0.0,False,False,True,BENIGN,1.36
+A09,A_Clean,Official Bank VN,hxxps://vietcombank[.]com.vn/vi-vn/ca-nhan,DL+ScamDetector,0.0,0.0,False,False,True,BENIGN,1.294
+A10,A_Clean,Official News VN,hxxps://vnexpress[.]net/thoi-su,DL+ScamDetector,0.0,0.0,False,False,True,BENIGN,1.144
+A11,A_Clean,Official Gov VN,hxxps://dichvucong[.]gov.vn/p/home/dvc-trang-chu[.]html,DL+ScamDetector,0.0,0.0,False,False,True,BENIGN,0.983
+A12,A_Clean,Official E-Gov App,hxxps://vneid[.]gov.vn/,DL+ScamDetector,0.0,0.0,False,False,True,BENIGN,0.988
+A13,A_Clean,Benign Clipboard Message,"Chao ban, chieu nay 3h hop nhom tai phong 201 nh",ClipboardScamSensor,0.0,0.0,False,False,True,BENIGN,0.014
+A14,A_Clean,Benign Clipboard Message,Gui ban tai lieu bao cao doanh thu quy 4 trong G,ClipboardScamSensor,0.0,0.0,False,False,True,BENIGN,0.007
+A15,A_Clean,Benign Downloaded Document,bao_cao_hoc_tap.docx,RealtimeDownloadWatcher,0.0,0.0,False,False,True,BENIGN,0.14
+B01,B_Threat,Fake Public Service (.xyz),hxxp://dichvucong-vneid[.]xyz/login,DL+ScamDetector,100.0,100.0,True,True,True,PHISHING_URL,1.349
+B02,B_Threat,Fake Bank (.top),hxxp://vietcombank-xacthuc[.]top/otp,DL+ScamDetector,100.0,100.0,True,True,True,PHISHING_URL,1.417
+B03,B_Threat,Fake Tax Portal (.click),hxxp://thue-tncn-hoantien[.]click/verify,DL+ScamDetector,99.9,99.9,True,True,True,PHISHING_URL,1.227
+B04,B_Threat,Fake Bank (.vip),hxxp://mbbank-baomat[.]vip/sinh-trac-hoc,DL+ScamDetector,100.0,100.0,True,True,True,PHISHING_URL,1.163
+B05,B_Threat,Punycode Spoof (xn--),hxxps://xn--vneid-capnhat[.]xyz/app,DL+ScamDetector,100.0,100.0,True,True,True,PHISHING_URL,1.165
+B06,B_Threat,Fake E-Wallet (.online),hxxp://momo-nhanqua[.]online/claim,DL+ScamDetector,100.0,100.0,True,True,True,PHISHING_URL,1.165
+B07,B_Threat,Fake Police Portal (.site),hxxp://congan-xacminh[.]site/hoso,DL+ScamDetector,100.0,100.0,True,True,True,PHISHING_URL,1.182
+B08,B_Threat,Fake Webpage HTML (Local HTTP),hxxp://127.0.0.1:63263/vneid-xacthuc,BrowserAndWindowSensor,100.0,100.0,True,True,True,FAKE_WEBPAGE,41.329
+B09,B_Threat,Fake Webpage HTML (Form+OTP+Iframe),hxxp://portal-2026[.]cc/verify,DLPhishingClassifier(HTML),100.0,100.0,True,True,True,FAKE_WEBPAGE,0.938
+B10,B_Threat,Clipboard Scam Message,Cong an yeu cau cap nhat dinh danh VNeID va gui ma OTP ngay!,ClipboardScamSensor,95.0,95.0,True,True,True,SCAM_MESSAGE,0.018
+B11,B_Threat,Clipboard Scam Message,"Ngan hang Vietcombank thong bao tai khoan bi khoa, chuyen khoan n",ClipboardScamSensor,100.0,100.0,True,True,True,PHISHING_URL,0.693
+B12,B_Threat,Fake Download + Zone.Identifier,VNeID_CapNhat_2026.exe (ZoneId=3),RealtimeDownloadWatcher,0.0,85.0,True,True,True,FAKE_DOWNLOAD,1.862
+B13,B_Threat,Remote Takeover (UltraViewer),UltraViewer_Setup.exe after ZoneId=3,ScamDetector(Event1+Zone),0.0,100.0,True,True,True,REMOTE_TAKEOVER,1.182
+B14,B_Threat,Suspicious Loader (powershell -enc),chrome.exe -> powershell.exe -Enc,ScamDetector(Event1),0.0,70.0,True,True,True,SUSPICIOUS_LOADER,0.046
+B15,B_Threat,Data Exfiltration (File -> Net 8765),sao_ke_tai_khoan_demo.xlsx -> 127.0.0.1:8765 (8192B),RealtimeGuardService(RuleBased),0.0,100.0,True,True,True,DATA_EXFIL,139.151

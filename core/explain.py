@@ -93,7 +93,7 @@ class EvidenceExplainer:
         proc_key = str(window.get("proc_key", p_info.get("proc_key", "unknown")))
         proc_name = str(p_info.get("name") or window.get("proc_name") or "python.exe")
         pid = p_info.get("pid") or window.get("pid", "N/A")
-        exe_path = p_info.get("exe_path") or f"C:\\Program Files\\{proc_name}"
+        exe_path = p_info.get("exe_path") or proc_name
 
         # 2. Score & Severity
         sc_val = score

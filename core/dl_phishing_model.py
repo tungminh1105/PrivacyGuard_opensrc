@@ -1,0 +1,455 @@
+"""Dual-Branch Deep Learning Phishing Detector (URL 1D-CNN + Webpage HTML/DOM MLP).
+
+Trained with PyTorch on PhishVN + PhiUSIIL schema data, exported to lightweight
+NumPy weights (`models/artifacts/phishing_dl_weights.npz` + `vocab.json`) so
+runtime inference inside PyInstaller `.exe` requires ONLY NumPy (< 5ms, no torch DLLs).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+import os
+import re
+import sys
+import time
+import urllib.request
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlparse
+
+import numpy as np
+
+from core.paths import resolve_path
+
+logger = logging.getLogger(__name__)
+
+MAX_URL_LEN = 160
+NUM_TABULAR_FEATURES = 16
+
+OFFICIAL_DOMAINS = (
+    "vneid.gov.vn",
+    "dichvucong.gov.vn",
+    "gdt.gov.vn",
+    "mof.gov.vn",
+    "congan.gov.vn",
+    "vietcombank.com.vn",
+    "techcombank.com.vn",
+    "bidv.com.vn",
+    "mbbank.com.vn",
+    "agribank.com.vn",
+    "vietinbank.vn",
+    "acb.com.vn",
+    "vpbank.com.vn",
+    "tpb.vn",
+    "sacombank.com.vn",
+    "momo.vn",
+    "zalopay.vn",
+    "shopee.vn",
+    "lazada.vn",
+    "tiki.vn",
+    "google.com",
+    "microsoft.com",
+    "apple.com",
+    "github.com",
+    "facebook.com",
+    "youtube.com",
+    "vnexpress.net",
+    "tuoitre.vn",
+    "thanhnien.vn",
+    "zalo.me",
+)
+
+BRAND_KEYWORDS = (
+    "vneid",
+    "dichvucong",
+    "thue",
+    "congan",
+    "vietcombank",
+    "techcombank",
+    "bidv",
+    "mbbank",
+    "agribank",
+    "vietinbank",
+    "acb",
+    "vpbank",
+    "tpbank",
+    "sacombank",
+    "momo",
+    "zalopay",
+    "shopee",
+    "lazada",
+    "paypal",
+    "apple",
+    "microsoft",
+    "google",
+    "facebook",
+)
+
+RISKY_TLDS = (
+    ".xyz", ".top", ".vip", ".click", ".tk", ".online", ".site", ".cc",
+    ".icu", ".buzz", ".loan", ".work", ".rest", ".cam", ".quest",
+    ".monster", ".cfd", ".sbs", ".cyou", ".gq", ".ml", ".cf",
+)
+
+SENSITIVE_HTML_KEYWORDS = (
+    "otp",
+    "mã xác thực",
+    "ma xac thuc",
+    "cccd",
+    "căn cước",
+    "can cuoc",
+    "số thẻ",
+    "so the",
+    "cvv",
+    "mật khẩu",
+    "mat khau",
+    "password",
+    "chuyển tiền",
+    "chuyen tien",
+    "cập nhật khẩn",
+    "cap nhat khan",
+    "xác minh tài khoản",
+    "xac minh tai khoan",
+)
+
+SUSPICIOUS_DL_EXTS = (".exe", ".apk", ".msi", ".bat", ".cmd", ".ps1", ".scr", ".vbs", ".zip", ".rar")
+
+
+def _sigmoid(x: np.ndarray) -> np.ndarray:
+    x_clip = np.clip(x, -30.0, 30.0)
+    return 1.0 / (1.0 + np.exp(-x_clip))
+
+
+def _relu(x: np.ndarray) -> np.ndarray:
+    return np.maximum(0.0, x)
+
+
+def _shannon_entropy(text: str) -> float:
+    if not text:
+        return 0.0
+    freq: Dict[str, int] = {}
+    for ch in text:
+        freq[ch] = freq.get(ch, 0) + 1
+    n = float(len(text))
+    ent = 0.0
+    for cnt in freq.values():
+        p = cnt / n
+        ent -= p * math.log2(p)
+    return ent
+
+
+def normalize_url_input(url_or_domain: str) -> str:
+    text = (url_or_domain or "").strip()
+    if not text:
+        return ""
+    if "://" not in text:
+        return "http://" + text
+    return text
+
+
+def extract_host(url: str) -> str:
+    try:
+        parsed = urlparse(normalize_url_input(url))
+        return (parsed.hostname or "").lower().rstrip(".")
+    except Exception:
+        return ""
+
+
+def is_official_host(host: str) -> bool:
+    h = (host or "").lower().rstrip(".")
+    if not h:
+        return False
+    if h.endswith(".gov.vn") or h.endswith(".edu.vn"):
+        return True
+    return any(h == d or h.endswith("." + d) for d in OFFICIAL_DOMAINS)
+
+
+def encode_url_chars(url: str, vocab: Dict[str, int], max_len: int = MAX_URL_LEN) -> np.ndarray:
+    """Encode URL string into fixed-length integer IDs (1D-CNN input)."""
+    unk_id = vocab.get("<UNK>", 1)
+    pad_id = vocab.get("<PAD>", 0)
+    arr = np.full((max_len,), pad_id, dtype=np.int64)
+    text = (url or "").strip().lower()[:max_len]
+    for idx, ch in enumerate(text):
+        arr[idx] = vocab.get(ch, unk_id)
+    return arr
+
+
+def extract_tabular_features(
+    url: str,
+    html_content: Optional[str] = None,
+) -> Tuple[np.ndarray, List[str], List[str]]:
+    """Extract 16 PhiUSIIL + PhishVN lexical & HTML/DOM features plus human reasons."""
+    norm_url = normalize_url_input(url)
+    host = extract_host(norm_url)
+    html_text = (html_content or "").strip()
+    html_lower = html_text.lower()
+
+    url_reasons: List[str] = []
+    html_reasons: List[str] = []
+
+    url_len_norm = min(len(norm_url), 200) / 200.0
+    domain_ent = min(_shannon_entropy(host), 5.0) / 5.0
+    has_ip = 1.0 if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host) else 0.0
+    if has_ip:
+        url_reasons.append("Địa chỉ dùng IP trực tiếp thay vì tên miền chính thức")
+
+    n_subdomains = max(0, host.count(".") - 1) if host else 0
+    subdomains_norm = min(n_subdomains, 5) / 5.0
+    if n_subdomains >= 3:
+        url_reasons.append(f"Tên miền có nhiều cấp phụ bất thường ({n_subdomains} tầng)")
+
+    has_risky_tld = 1.0 if any(host.endswith(t) for t in RISKY_TLDS) else 0.0
+    if has_risky_tld:
+        url_reasons.append("Đuôi tên miền thuộc nhóm rủi ro cao (.xyz/.top/.vip/.tk...)")
+
+    has_punycode = 1.0 if "xn--" in host else 0.0
+    if has_punycode:
+        url_reasons.append("Tên miền dùng ký tự mã hóa punycode (xn--) để ngụy trang")
+
+    official = 1.0 if is_official_host(host) else 0.0
+    labels = [p for p in re.split(r"[.\-_]+", host) if p]
+    brand_hits = [b for b in BRAND_KEYWORDS if b in labels or (len(b) >= 5 and any(b in lb for lb in labels))]
+    brand_typo = 1.0 if (brand_hits and not official) else 0.0
+    if brand_typo:
+        url_reasons.append("Tên miền giả mạo thương hiệu/dịch vụ: " + ", ".join(brand_hits[:3]))
+
+    if "-" in host and not official:
+        url_reasons.append("Tên miền chứa dấu gạch ngang bất thường")
+
+    is_https = 1.0 if norm_url.lower().startswith("https://") else 0.0
+    if not is_https and not official and host:
+        url_reasons.append("Kết nối không dùng HTTPS bảo mật")
+
+    has_html = 1.0 if len(html_lower) > 0 else 0.0
+
+    # PhiUSIIL URLTitleMatchScore
+    url_title_match = 0.0
+    if has_html:
+        title_m = re.search(r"<title[^>]*>(.*?)</title>", html_lower, re.DOTALL)
+        if title_m:
+            title_txt = re.sub(r"\s+", " ", title_m.group(1)).strip()
+            host_tokens = {t for t in re.split(r"[.\-_]+", host) if len(t) >= 3 and t not in {"www", "com", "vn", "gov", "org", "net"}}
+            title_tokens = {t for t in re.split(r"[\W_]+", title_txt) if len(t) >= 3}
+            if host_tokens:
+                overlap = len(host_tokens & title_tokens) / float(len(host_tokens))
+                url_title_match = min(1.0, overlap)
+            if url_title_match == 0.0 and not official:
+                html_reasons.append("Tiêu đề trang (<title>) không khớp với tên miền truy cập")
+
+    has_pwd = 1.0 if re.search(r'<input[^>]+type\s*=\s*["\']?password', html_lower) else 0.0
+    if has_pwd and not official:
+        html_reasons.append("Trang yêu cầu nhập mật khẩu (<input type='password'>)")
+
+    kw_hits = [kw for kw in SENSITIVE_HTML_KEYWORDS if kw in html_lower]
+    kw_ratio = min(len(kw_hits), 5) / 5.0
+    if kw_hits and not official:
+        html_reasons.append("Nội dung trang yêu cầu thông tin nhạy cảm (" + ", ".join(kw_hits[:3]) + ")")
+
+    ext_form = 0.0
+    for m in re.finditer(r'<form[^>]+action\s*=\s*["\']([^"\']+)["\']', html_lower):
+        action = m.group(1).strip()
+        if action.startswith("http"):
+            act_host = extract_host(action)
+            if act_host and act_host != host:
+                ext_form = 1.0
+                html_reasons.append(f"Biểu mẫu gửi dữ liệu sang tên miền khác ({act_host})")
+                break
+
+    hidden_iframe = 0.0
+    if re.search(r"<iframe[^>]*(display\s*:\s*none|width\s*=\s*['\"]?0|hidden)", html_lower) or any(
+        fn in html_lower for fn in ("eval(", "atob(", "fromcharcode")
+    ):
+        hidden_iframe = 1.0
+        if not official:
+            html_reasons.append("Phát hiện thẻ <iframe> ẩn hoặc mã JavaScript che giấu")
+
+    dl_link = 1.0 if any(ext in html_lower for ext in SUSPICIOUS_DL_EXTS) else 0.0
+    if dl_link and not official:
+        html_reasons.append("Trang chứa liên kết tải tệp thực thi/cài đặt đáng ngờ")
+
+    vec = np.array(
+        [
+            url_len_norm,
+            domain_ent,
+            has_ip,
+            subdomains_norm,
+            has_risky_tld,
+            has_punycode,
+            brand_typo,
+            is_https,
+            has_html,
+            url_title_match,
+            has_pwd,
+            kw_ratio,
+            ext_form,
+            hidden_iframe,
+            dl_link,
+            official,
+        ],
+        dtype=np.float32,
+    )
+    return vec, url_reasons, html_reasons
+
+
+def safe_fetch_html(url: str, timeout: float = 2.5, max_bytes: int = 65536) -> Optional[str]:
+    """Safely fetch limited HTML text for analysis (no JS execution, short timeout)."""
+    norm = normalize_url_input(url)
+    if not norm.lower().startswith(("http://", "https://")):
+        return None
+    try:
+        req = urllib.request.Request(
+            norm,
+            headers={"User-Agent": "PrivacyGuard-Scanner/1.0"},
+        )
+        host = extract_host(norm)
+        if host in ("127.0.0.1", "localhost"):
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            ctx = opener.open(req, timeout=timeout)
+        else:
+            ctx = urllib.request.urlopen(req, timeout=timeout)
+        with ctx as resp:
+            ctype = str(resp.headers.get("Content-Type") or "").lower()
+            if ctype and ("html" not in ctype and "text" not in ctype):
+                return None
+            raw = resp.read(max_bytes)
+            return raw.decode("utf-8", errors="replace")
+    except Exception:
+        return None
+
+
+def _get_artifact_path(filename: str) -> str:
+    if hasattr(sys, "_MEIPASS"):
+        meipass_p = os.path.join(sys._MEIPASS, "models", "artifacts", filename)
+        if os.path.exists(meipass_p):
+            return meipass_p
+    return resolve_path(os.path.join("models", "artifacts", filename))
+
+
+class DLPhishingClassifier:
+    """Pure-NumPy runtime inference engine for the Dual-Branch Phishing DL model."""
+
+    def __init__(
+        self,
+        weights_path: Optional[str] = None,
+        vocab_path: Optional[str] = None,
+    ):
+        self.weights_path = weights_path or _get_artifact_path("phishing_dl_weights.npz")
+        self.vocab_path = vocab_path or _get_artifact_path("vocab.json")
+        self.vocab: Dict[str, int] = {"<PAD>": 0, "<UNK>": 1}
+        self.weights: Dict[str, np.ndarray] = {}
+        self.loaded = False
+        self._load()
+
+    def _load(self) -> None:
+        if not (os.path.exists(self.weights_path) and os.path.exists(self.vocab_path)):
+            logger.debug("DL phishing artifacts not found (%s); using fallback.", self.weights_path)
+            return
+        try:
+            with open(self.vocab_path, "r", encoding="utf-8") as fh:
+                self.vocab = json.load(fh)
+            data = np.load(self.weights_path)
+            self.weights = {k: data[k].astype(np.float32) for k in data.files}
+            self.loaded = True
+        except Exception as exc:
+            logger.warning("Failed loading DL phishing weights: %s", exc)
+            self.loaded = False
+
+    def _forward_numpy(
+        self,
+        url_ids: np.ndarray,
+        tab_vec: np.ndarray,
+    ) -> Tuple[float, float, float]:
+        """Run exact Dual-Branch CNN + MLP forward pass using pure NumPy (< 5ms)."""
+        w = self.weights
+        # Branch 1: Embedding (160, 24) -> Conv1D (k=5, pad=2, out=32) -> ReLU -> GlobalMaxPool
+        emb = w["emb_weight"][url_ids]  # (160, 24)
+        # conv_weight shape in PyTorch: (out_ch=32, in_ch=24, k=5)
+        cw = w["conv_weight"]
+        cb = w["conv_bias"]
+        k = cw.shape[2]
+        pad = k // 2
+        padded = np.pad(emb, ((pad, pad), (0, 0)), mode="constant")  # (164, 24)
+        # Build sliding windows (160, 5, 24) via stride trick / slicing
+        windows = np.stack([padded[i : i + k] for i in range(MAX_URL_LEN)], axis=0)  # (160, 5, 24)
+        # Contract (160, k, in_ch) with (out_ch, in_ch, k) -> (160, out_ch)
+        conv_out = np.einsum("lki,oik->lo", windows, cw) + cb
+        conv_act = _relu(conv_out)
+        b1 = conv_act.max(axis=0)  # (32,)
+
+        # Branch 2: Tabular MLP (16 -> 32 -> 24)
+        h2 = _relu(tab_vec @ w["mlp1_weight"].T + w["mlp1_bias"])
+        b2 = _relu(h2 @ w["mlp2_weight"].T + w["mlp2_bias"])
+
+        # Auxiliary branch heads + Fusion head
+        url_logit = float((b1 @ w["url_head_weight"].T + w["url_head_bias"])[0])
+        html_logit = float((b2 @ w["html_head_weight"].T + w["html_head_bias"])[0])
+
+        fused = np.concatenate([b1, b2], axis=0)
+        f1 = _relu(fused @ w["fuse1_weight"].T + w["fuse1_bias"])
+        fuse_logit = float((f1 @ w["fuse2_weight"].T + w["fuse2_bias"])[0])
+
+        return (
+            float(_sigmoid(np.array([fuse_logit]))[0]),
+            float(_sigmoid(np.array([url_logit]))[0]),
+            float(_sigmoid(np.array([html_logit]))[0]),
+        )
+
+    def predict(
+        self,
+        url_or_domain: str,
+        html_content: Optional[str] = None,
+        fetch_html: bool = False,
+    ) -> Dict[str, Any]:
+        t0 = time.perf_counter()
+        html_fetched = False
+        actual_html = html_content
+        if actual_html is None and fetch_html:
+            actual_html = safe_fetch_html(url_or_domain)
+            html_fetched = actual_html is not None
+
+        tab_vec, url_reasons, html_reasons = extract_tabular_features(url_or_domain, actual_html)
+        host = extract_host(url_or_domain)
+
+        if self.loaded:
+            url_ids = encode_url_chars(normalize_url_input(url_or_domain), self.vocab)
+            phishing_prob, url_prob, html_prob = self._forward_numpy(url_ids, tab_vec)
+        else:
+            # Heuristic fallback if weights file not yet trained
+            url_prob = float(min(1.0, 0.45 * tab_vec[6] + 0.35 * tab_vec[4] + 0.25 * tab_vec[5] + 0.2 * tab_vec[2]))
+            html_prob = float(min(1.0, 0.4 * tab_vec[10] + 0.35 * tab_vec[11] + 0.3 * tab_vec[12] + 0.25 * tab_vec[13]))
+            phishing_prob = max(url_prob, html_prob) * (0.1 if tab_vec[15] > 0.5 else 1.0)
+
+        # Official domain guard: never falsely flag whitelisted official domains
+        # unless the HTML itself contains overt external credential exfiltration.
+        if tab_vec[15] > 0.5 and tab_vec[12] == 0.0 and tab_vec[13] == 0.0:
+            phishing_prob = min(phishing_prob, 0.08)
+            url_prob = min(url_prob, 0.08)
+
+        score_100 = round(max(0.0, min(100.0, phishing_prob * 100.0)), 1)
+        is_phishing = phishing_prob >= 0.5
+        has_html = bool(actual_html and actual_html.strip())
+        scam_type = (
+            "FAKE_WEBPAGE"
+            if (has_html and html_prob >= 0.5 and (html_prob >= url_prob or len(html_reasons) >= 2))
+            else "PHISHING_URL"
+        )
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+
+        return {
+            "url": normalize_url_input(url_or_domain),
+            "host": host,
+            "phishing_prob": round(phishing_prob, 4),
+            "url_prob": round(url_prob, 4),
+            "html_prob": round(html_prob, 4),
+            "score_100": score_100,
+            "is_phishing": is_phishing,
+            "scam_type": scam_type,
+            "url_reasons": url_reasons,
+            "html_reasons": html_reasons,
+            "has_html": has_html,
+            "html_fetched": html_fetched,
+            "model_loaded": self.loaded,
+            "latency_ms": latency_ms,
+        }

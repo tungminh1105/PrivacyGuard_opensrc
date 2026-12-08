@@ -220,24 +220,21 @@ class PrivacyGuardTrayApp:
     def get_status_text(self, item: MenuItem) -> str:
         """Return dynamic status text for the context menu."""
         if self._sysmon_error or getattr(self.guard_service, "sysmon_error", None):
-            return "Trạng thái: Lỗi quyền Admin (Chạy lại bằng Run as administrator)"
+            return "Trạng thái: Thiếu quyền Admin"
         if self.guard_service.is_paused():
-            return "Trạng thái: Đã tạm dừng (Paused)"
-        tw = getattr(self.guard_service, "toast_warning", None)
-        if tw:
-            return "Trạng thái: Đang bảo vệ (⚠️ Toast bị chặn bởi OS, xem Dashboard)"
-        return "Trạng thái: Đang bảo vệ (Running)"
+            return "Trạng thái: Đã tạm dừng"
+        return "Trạng thái: Đang bảo vệ"
 
     def _determine_title(self, count: int) -> str:
         """Compute the appropriate icon title/tooltip based on current system state."""
         if self._sysmon_error or getattr(self.guard_service, "sysmon_error", None):
-            return "PrivacyGuard - Lỗi quyền Admin - chạy lại bằng Run as administrator"
+            return "ANSV - Lỗi quyền Admin - chạy lại bằng Run as administrator"
         if self.guard_service.is_paused():
-            return "PrivacyGuard - Đã tạm dừng bảo vệ"
+            return "ANSV - Đã tạm dừng bảo vệ"
         tw = getattr(self.guard_service, "toast_warning", None)
         if tw:
-            return f"PrivacyGuard - {count} cảnh báo (Toast bị tắt bởi OS, xem Dashboard)"
-        return f"PrivacyGuard - Đang bảo vệ ({count} cảnh báo)"
+            return f"ANSV - {count} cảnh báo (Toast bị tắt bởi OS)"
+        return f"ANSV - An Ninh Số Việt ({count} cảnh báo)"
 
     def _on_alert_detected(self, alert_data: dict) -> None:
         """Callback invoked whenever the guard service detects a High Risk exfiltration."""
@@ -245,7 +242,7 @@ class PrivacyGuardTrayApp:
         self.guard_service.alert_count = count
         self._last_rendered_count = count
         if self._icon:
-            self._icon.title = f"PrivacyGuard - Phát hiện {count} cảnh báo rủi ro!"
+            self._icon.title = f"ANSV - Phát hiện {count} cảnh báo rủi ro!"
             try:
                 self._icon.update_menu()
             except Exception as e:
@@ -358,12 +355,39 @@ class PrivacyGuardTrayApp:
                     pass
 
             self.guard_service.notifier.notify(
-                title="[PrivacyGuard] Quét Hoàn Tất",
+                title="[ANSV] Quét Hoàn Tất",
                 message=f"Đã quét các sự kiện gần nhất. Tổng số cảnh báo: {count} (Mới: {new_alerts}).",
                 launch_url=f"http://localhost:{self.dashboard_port}",
             )
 
         t = threading.Thread(target=_scan, daemon=True)
+        t.start()
+
+    def run_scam_test(self, icon: Optional[pystray.Icon] = None, item: Optional[MenuItem] = None) -> None:
+        """Safely trigger a synthetic Anti-Scam test alert from the tray menu."""
+        def _run_demo():
+            try:
+                from ui.helpers import run_safe_anti_scam_demo
+
+                created = run_safe_anti_scam_demo(
+                    db_path=self.db_path,
+                    config_path=self.config_path,
+                    enable_toast=True,
+                )
+                count = self.query_db_alert_count()
+                self.guard_service.alert_count = count
+                self._last_rendered_count = count
+                if self._icon:
+                    self._icon.title = self._determine_title(count)
+                    try:
+                        self._icon.update_menu()
+                    except Exception:
+                        pass
+                logger.info("Tray Anti-Scam demo completed: created=%d, total=%d", created, count)
+            except Exception as exc:
+                logger.error("Tray Anti-Scam demo failed: %s", exc)
+
+        t = threading.Thread(target=_run_demo, daemon=True)
         t.start()
 
     def _refresh_worker(self) -> None:
@@ -438,16 +462,16 @@ class PrivacyGuardTrayApp:
         initial_title = self._determine_title(initial_count)
 
         menu = Menu(
+            MenuItem("Mở giao diện ANSV", self.open_dashboard, default=True),
+            MenuItem("Quét kiểm tra ngay", self.scan_now),
+            MenuItem("Chạy thử cảnh báo lừa đảo", self.run_scam_test),
             MenuItem(self.get_status_text, self.toggle_pause, default=False),
-            MenuItem("Mở Web Dashboard", self.open_dashboard, default=True),
-            MenuItem("Quét ngay (Scan Now)", self.scan_now),
-            MenuItem(self.get_alert_count_text, self.open_dashboard),
             Menu.SEPARATOR,
-            MenuItem("Thoát (Exit)", self.exit_app),
+            MenuItem("Thoát", self.exit_app),
         )
 
         self._icon = pystray.Icon(
-            name="PrivacyGuard",
+            name="ANSV",
             icon=self.icon_image,
             title=initial_title,
             menu=menu,

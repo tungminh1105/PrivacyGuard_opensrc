@@ -1,0 +1,15 @@
+metric,value,unit
+dl_inference_mean_ms_200runs,0.616,ms
+dl_inference_median_ms_200runs,0.565,ms
+dl_inference_p95_ms_200runs,0.844,ms
+dl_inference_min_ms_200runs,0.493,ms
+dl_inference_max_ms_200runs,1.011,ms
+sensor_clipboard_poll_fast_ms,1.368,ms
+sensor_downloads_poll_fast_ms,1.96,ms
+analyze_url_only_ms,0.705,ms
+analyze_url_plus_html_ms,0.725,ms
+runtime_process_rss_mb,496.06,MB
+dist_ANSV_folder_mb,281.14,MB
+dist_ANSV_exe_mb,31.57,MB
+dist_ANSV_TestLab_folder_mb,60.15,MB
+dist_ANSV_TestLab_exe_mb,5.18,MB

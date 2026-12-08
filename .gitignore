@@ -12,6 +12,7 @@ ENV/
 
 # Testing & Cache
 .pytest_cache/
+.pytest_tmp/
 .coverage
 htmlcov/
 

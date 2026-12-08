@@ -986,6 +986,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_test_real.add_argument("--port", type=int, default=8765, help="Receiver port (default: 8765)")
     p_test_real.set_defaults(func=cmd_test_real)
 
+    # gui / desktop (Native Windows Desktop App + Tray + Realtime Guard)
+    for sub_name in ("gui", "desktop"):
+        p_gui = subparsers.add_parser(sub_name, help="Launch Native Desktop GUI + Realtime Tray Guard")
+        p_gui.add_argument("--db", type=str, default="data/privacyguard.db", help="Path to SQLite database")
+        p_gui.add_argument("--interval", type=float, default=10.0, help="Polling interval in seconds (default: 10)")
+        p_gui.set_defaults(func=cmd_gui)
+
     # tray
     p_tray = subparsers.add_parser("tray", help="Launch System Tray Icon application (default)")
     p_tray.add_argument("--db", type=str, default="data/privacyguard.db", help="Path to SQLite database")
@@ -1060,13 +1067,21 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def cmd_gui(args: argparse.Namespace) -> None:
+    """Launch Native Desktop GUI with integrated Realtime Guard & System Tray."""
+    from ui.desktop_app import launch_desktop_app
+
+    db_path = resolve_path(getattr(args, "db", "data/privacyguard.db"))
+    interval = float(getattr(args, "interval", 10.0))
+    launch_desktop_app(db_path=db_path, polling_interval=interval)
+
+
 def main():
-    # If executed without arguments (e.g. double-clicked exe or running python cli.py),
-    # launch the System Tray application by default instead of printing help and exiting.
+    # If executed without arguments (e.g. double-clicked PrivacyGuard.exe),
+    # launch the Native Desktop GUI + Realtime System Tray Guard by default.
     if len(sys.argv) == 1:
-        from ui.tray_app import run_tray_app
-        print("[*] Launching PrivacyGuard Real-time Protection in Windows System Tray...")
-        run_tray_app()
+        from ui.desktop_app import launch_desktop_app
+        launch_desktop_app()
         return
 
     parser = build_parser()
