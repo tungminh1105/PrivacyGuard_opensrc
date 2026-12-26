@@ -1,0 +1,21 @@
+error_type,source,true_label,pred_combined,ai_prob,rule_score,combined_score,rule_reasons,url_defanged
+FP,tranco_even,0,1,0.8964,0.0,89.6,,hxxps://nginx[.]com
+FP,tranco_even,0,1,0.6754,0.0,67.5,,hxxps://shopify[.]com
+FP,tranco_even,0,1,0.939,0.0,93.9,,hxxps://static[.]microsoft
+FP,tranco_even,0,1,0.9329,10.0,93.3,Tên miền chứa dấu gạch ngang bất thường,hxxps://app-analytics-services[.]com
+FP,tranco_even,0,1,0.9584,0.0,95.8,,hxxps://crcdn[.]pro
+FP,tranco_even,0,1,0.7812,10.0,78.1,Tên miền chứa dấu gạch ngang bất thường,hxxps://vercel-dns-016[.]com
+FP,tranco_even,0,1,0.7161,0.0,71.6,,hxxps://yandex[.]com
+FP,tranco_even,0,1,0.725,0.0,72.5,,hxxps://spaceweb[.]pro
+FP,tranco_even,0,1,0.7336,0.0,73.4,,hxxps://dashnxdomain[.]net
+FP,tranco_even,0,1,0.8017,10.0,80.2,Tên miền chứa dấu gạch ngang bất thường,hxxps://t-s1-msedge[.]net
+FN,openphish,1,0,0.3796,0.0,38.0,,hxxps://www[.]roblox[.]com[.]ss/users/2270432306/profile
+FN,openphish,1,0,0.2212,0.0,22.1,,hxxps://hedoesnotcareaboutyou[.]com/login-check[.]html
+FN,openphish,1,0,0.5381,0.0,53.8,,hxxps://www[.]roblox[.]com[.]pt/users/736829475892/profile
+FN,openphish,1,0,0.2594,0.0,25.9,,hxxps://www[.]roblox[.]ss/users/1382998579/profile
+FN,openphish,1,0,0.3796,0.0,38.0,,hxxp://roblox[.]com[.]ss/communities/9844883965/MamaMoe
+FN,openphish,1,0,0.5085,0.0,50.9,,hxxps://www[.]connect[.]ce[.]seventure[.]fr/mot-de-passe-oublie/
+FN,openphish,1,0,0.5085,0.0,50.9,,hxxps://connect[.]ce[.]seventure[.]fr/mot-de-passe-oublie
+FN,openphish,1,0,0.1208,0.0,12.1,,hxxps://africanarealestate[.]com/[.]deu/nouha/web/next[.]php
+FN,openphish,1,0,0.5381,0.0,53.8,,hxxps://www[.]roblox[.]com[.]pt/games/17625359962/-RIVALS?privateServerLinkCode=06622687706269976786350152442387
+FN,openphish,1,0,0.3796,0.0,38.0,,hxxps://www[.]roblox[.]com[.]ss/users/1770089941/profile
