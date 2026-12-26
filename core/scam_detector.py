@@ -60,6 +60,112 @@ DEFAULT_TRUSTED_DOMAINS: List[str] = [
 
 COMMON_BENIGN_TLDS: Tuple[str, ...] = (".com", ".net", ".org", ".vn", ".io", ".dev")
 
+DEFAULT_LOOKALIKE_BRANDS: Tuple[str, ...] = (
+    "vneid", "dichvucong", "vietcombank", "techcombank", "vietinbank",
+    "agribank", "sacombank", "mbbank", "vpbank", "tpbank", "eximbank",
+    "shinhan", "zalopay", "shopee", "lazada", "paypal", "microsoft",
+    "facebook", "instagram", "netflix", "amazon", "apple", "google",
+    "binance", "metamask", "blockchain", "coinbase", "whatsapp", "telegram",
+    "dropbox", "linkedin", "chase", "wellsfargo", "citibank", "hsbc",
+    "steam", "roblox", "icloud", "outlook", "office365",
+)
+
+DEFAULT_SHARED_HOSTING_HOSTS: Tuple[str, ...] = (
+    "sites.google.com", "docs.google.com", "forms.gle", "storage.googleapis.com",
+    "drive.google.com", "github.io", "gitlab.io", "pages.dev", "workers.dev",
+    "vercel.app", "netlify.app", "web.app", "firebaseapp.com", "blogspot.com",
+    "wordpress.com", "weebly.com", "wixsite.com", "notion.site", "canva.site",
+    "azurewebsites.net", "herokuapp.com", "000webhostapp.com", "surge.sh",
+    "glitch.me", "replit.app", "carrd.co", "s3.amazonaws.com", "duckdns.org",
+    "ngrok.io", "ngrok-free.app", "trycloudflare.com", "r2.dev", "b-cdn.net",
+    "ipfs.io", "cloudflare-ipfs.com", "mybluehost.me", "godaddysites.com",
+)
+
+DEFAULT_SHARED_HOSTING_LURE_TOKENS: Tuple[str, ...] = (
+    "login", "signin", "sign-in", "log-in", "verify", "verification", "xacthuc",
+    "capnhat", "otp", "banking", "account", "security", "confirm", "wallet",
+    "recover", "support", "billing", "update", "password", "khuyenmai", "nhanqua",
+    "auth", "authenticate", "secure", "validate", "unlock", "suspend", "alert",
+    "webscr", "cmd", "client", "portal", "service", "reset", "kyc",
+)
+
+_CONFUSABLE_MULTI: Tuple[Tuple[str, str], ...] = (
+    ("rn", "m"), ("vv", "w"), ("cl", "d"), ("ii", "u"),
+)
+_CONFUSABLE_SINGLE_L = str.maketrans("0134578@", "oleastba")
+_CONFUSABLE_SINGLE_I = str.maketrans("0134578@", "oieastba")
+
+
+def _normalize_confusables(text: str) -> Set[str]:
+    t = (text or "").lower()
+    out: Set[str] = set()
+    for trans in (_CONFUSABLE_SINGLE_L, _CONFUSABLE_SINGLE_I):
+        s1 = t.translate(trans)
+        out.add(s1)
+        s2 = s1
+        for src, dst in _CONFUSABLE_MULTI:
+            s2 = s2.replace(src, dst)
+        out.add(s2)
+    return out
+
+
+def _damerau_levenshtein(a: str, b: str, max_dist: int = 2) -> int:
+    la, lb = len(a), len(b)
+    if abs(la - lb) > max_dist:
+        return max_dist + 1
+    if a == b:
+        return 0
+    d = [[0] * (lb + 1) for _ in range(la + 1)]
+    for i in range(la + 1):
+        d[i][0] = i
+    for j in range(lb + 1):
+        d[0][j] = j
+    for i in range(1, la + 1):
+        row_min = max_dist + 1
+        for j in range(1, lb + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            val = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                val = min(val, d[i - 2][j - 2] + 1)
+            d[i][j] = val
+            if val < row_min:
+                row_min = val
+        if row_min > max_dist:
+            return max_dist + 1
+    return d[la][lb]
+
+
+def detect_brand_lookalike(
+    host: str,
+    brands: Sequence[str] = DEFAULT_LOOKALIKE_BRANDS,
+    min_brand_len: int = 6,
+    max_dist_long: int = 2,
+) -> List[Tuple[str, str, str]]:
+    """Detect confusable/homoglyph and Damerau-Levenshtein brand lookalike labels."""
+    labels = _labels(host)
+    check_labels = labels[:-1] if len(labels) >= 2 else labels
+    hits: List[Tuple[str, str, str]] = []
+    for lbl in check_labels:
+        if len(lbl) < 5:
+            continue
+        variants = _normalize_confusables(lbl)
+        for brand in brands:
+            b = brand.lower()
+            if len(b) < min_brand_len:
+                continue
+            if lbl == b or (len(b) >= 6 and b in lbl):
+                continue
+            if any(v == b or (len(b) >= 7 and b in v) for v in variants):
+                hits.append((lbl, b, "confusable"))
+                break
+            allowed = 1 if len(b) <= 8 else max_dist_long
+            if abs(len(lbl) - len(b)) <= allowed:
+                dist = _damerau_levenshtein(lbl, b, max_dist=allowed)
+                if 1 <= dist <= allowed:
+                    hits.append((lbl, b, f"ed={dist}"))
+                    break
+    return hits
+
 DEFAULT_SUSPICIOUS_DOWNLOAD_EXTENSIONS: List[str] = [
     ".exe", ".msi", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".lnk",
     ".apk", ".zip", ".rar", ".7z",
@@ -220,6 +326,15 @@ class ScamDetector:
         )
         self.loader_flags = self._list(cfg, "loader_flags", DEFAULT_LOADER_FLAGS)
         self.download_dirs = self._list(cfg, "download_dirs", DEFAULT_DOWNLOAD_DIRS)
+        self.lookalike_brands = self._list(
+            cfg, "lookalike_brands", DEFAULT_LOOKALIKE_BRANDS
+        )
+        self.shared_hosting_hosts = self._list(
+            cfg, "shared_hosting_hosts", DEFAULT_SHARED_HOSTING_HOSTS
+        )
+        self.shared_hosting_lure_tokens = self._list(
+            cfg, "shared_hosting_lure_tokens", DEFAULT_SHARED_HOSTING_LURE_TOKENS
+        )
         self.dl_classifier = DLPhishingClassifier()
 
     @staticmethod
@@ -296,7 +411,8 @@ class ScamDetector:
             fetch_html=fetch_html,
         )
         host = dl_res.get("host") or normalize_domain(url_or_domain)
-        if self._is_trusted_domain(host) and not dl_res.get("html_reasons"):
+        is_sh = bool(self._matched_shared_hosting(host))
+        if self._is_trusted_domain(host) and not is_sh and not dl_res.get("html_reasons"):
             return {
                 **dl_res,
                 "score_100": 0.0,
@@ -309,9 +425,17 @@ class ScamDetector:
                 "user_summary": f"Tên miền '{host or url_or_domain}' thuộc danh sách tin cậy.",
                 "recommended_action": "Không cần hành động thêm.",
             }
-        h_score, h_reasons = self._domain_risk(host)
-        score = max(float(dl_res.get("score_100") or 0.0), h_score)
-        is_phishing = score >= self.alert_threshold or bool(dl_res.get("is_phishing"))
+        h_score, h_reasons = self._domain_risk(url_or_domain)
+        if is_sh:
+            # On shared-hosting platforms, hostname-only DL cannot separate benign
+            # user pages from phishing pages; score from user-controlled path/subdomain
+            # plus HTML DOM signals (when HTML is present).
+            html_score = float(dl_res.get("html_prob") or 0.0) * 100.0 if dl_res.get("has_html") else 0.0
+            score = max(h_score, html_score)
+            is_phishing = score >= self.alert_threshold
+        else:
+            score = max(float(dl_res.get("score_100") or 0.0), h_score)
+            is_phishing = score >= self.alert_threshold or bool(dl_res.get("is_phishing"))
         url_reasons = list(dl_res.get("url_reasons") or [])
         for r in h_reasons:
             if r not in url_reasons:
@@ -396,9 +520,20 @@ class ScamDetector:
             normalize_domain(d) for d in domains if normalize_domain(d)
         }
 
+    def _matched_shared_hosting(self, domain: str) -> str:
+        d = normalize_domain(domain)
+        if not d:
+            return ""
+        for sh in self.shared_hosting_hosts:
+            if _domain_matches(d, sh):
+                return sh
+        return ""
+
     def _is_trusted_domain(self, domain: str) -> bool:
         d = normalize_domain(domain)
         if not d:
+            return False
+        if self._matched_shared_hosting(d):
             return False
         if self._is_official(d):
             return True
@@ -409,9 +544,78 @@ class ScamDetector:
     def _is_trusted_download(self, domain: str) -> bool:
         return any(_domain_matches(domain, trusted) for trusted in self.trusted_download_domains)
 
+    def _shared_hosting_risk(self, url_or_domain: str) -> Tuple[float, List[str]]:
+        text = str(url_or_domain or "").strip()
+        if not text:
+            return 0.0, []
+        if "://" not in text:
+            text = "http://" + text
+        try:
+            parsed = urlparse(text)
+        except Exception:
+            return 0.0, []
+        host = (parsed.hostname or "").lower().rstrip(".")
+        matched_sh = self._matched_shared_hosting(host)
+        if not matched_sh:
+            return 0.0, []
+
+        sub_part = host[: -len(matched_sh)].rstrip(".") if host != matched_sh else ""
+        path_query = (parsed.path or "") + ("?" + parsed.query if parsed.query else "")
+        user_controlled = f"{sub_part} {path_query}".lower()
+        tokens = [t for t in re.split(r"[^a-z0-9]+", user_controlled) if t]
+
+        brand_hits = [
+            b
+            for b in self.lookalike_brands
+            if b in tokens or (len(b) >= 6 and any(b in t for t in tokens))
+        ]
+        lookalike_sub = (
+            detect_brand_lookalike(sub_part, self.lookalike_brands) if sub_part else []
+        )
+        lure_hits = [
+            k
+            for k in self.shared_hosting_lure_tokens
+            if k in tokens or (len(k) >= 6 and any(k in t for t in tokens))
+        ]
+
+        reasons: List[str] = []
+        if brand_hits or lookalike_sub:
+            if brand_hits:
+                reasons.append(
+                    f"Trang đặt trên dịch vụ lưu trữ chung ({matched_sh}) chứa thương hiệu dễ bị mạo danh: "
+                    + ", ".join(brand_hits[:3])
+                )
+            if lookalike_sub:
+                reasons.append(
+                    f"Tên miền phụ trên dịch vụ lưu trữ chung ({matched_sh}) viết gần giống thương hiệu: "
+                    + ", ".join(f"{lbl}~{b}" for lbl, b, _ in lookalike_sub[:2])
+                )
+            if lure_hits:
+                reasons.append(
+                    "Đường dẫn chứa từ khóa dẫn dụ đăng nhập/xác thực: " + ", ".join(lure_hits[:3])
+                )
+                return 65.0, reasons
+            return 45.0, reasons
+
+        if len(lure_hits) >= 2:
+            reasons.append(
+                f"Trang trên dịch vụ lưu trữ chung ({matched_sh}) chứa nhiều từ khóa dẫn dụ: "
+                + ", ".join(lure_hits[:3])
+            )
+            return 45.0, reasons
+
+        return 0.0, []
+
     def _domain_risk(self, domain: str) -> Tuple[float, List[str]]:
-        d = normalize_domain(domain)
-        if not d or self._is_trusted_domain(d):
+        raw_input = str(domain or "").strip()
+        d = normalize_domain(raw_input)
+        if not d:
+            return 0.0, []
+
+        if self._matched_shared_hosting(d):
+            return self._shared_hosting_risk(raw_input)
+
+        if self._is_trusted_domain(d):
             return 0.0, []
 
         score = 0.0
@@ -429,6 +633,14 @@ class ScamDetector:
         if brand_hits:
             score += 30.0
             reasons.append("Tên miền chứa thương hiệu/dịch vụ dễ bị mạo danh: " + ", ".join(brand_hits))
+
+        lookalike_hits = detect_brand_lookalike(d, self.lookalike_brands)
+        if lookalike_hits:
+            score += 45.0
+            reasons.append(
+                "Tên miền viết gần giống thương hiệu (typosquatting/homoglyph): "
+                + ", ".join(f"{lbl}~{b} ({kind})" for lbl, b, kind in lookalike_hits[:2])
+            )
 
         if any(d.endswith(tld) for tld in self.risky_tlds):
             score += 25.0
@@ -491,7 +703,10 @@ class ScamDetector:
             heuristic_score, reasons = self._domain_risk(d)
             dl_res = self.dl_classifier.predict(d, html_content=None, fetch_html=False)
             dl_score = float(dl_res.get("score_100") or 0.0)
-            score = max(heuristic_score, dl_score)
+            if self._matched_shared_hosting(d):
+                score = heuristic_score
+            else:
+                score = max(heuristic_score, dl_score)
             for r in dl_res.get("url_reasons", []):
                 if r not in reasons:
                     reasons.append(r)
@@ -501,16 +716,18 @@ class ScamDetector:
             is_browser = proc_name in set(self.browser_processes)
             labels = _labels(d)
             brand_hits = [b for b in self.brand_keywords if b in labels or (len(b) >= 5 and any(b in lb for lb in labels))]
+            lookalike_hits = detect_brand_lookalike(d, self.lookalike_brands)
             in_blacklist = any(_domain_matches(d, known) for known in self.scam_domains)
 
             # Pure DNS Event 22 from a non-browser process on a common TLD with no
-            # brand impersonation, no punycode, and not blacklisted must not fire
+            # brand impersonation, no lookalike, no punycode, and not blacklisted must not fire
             # High/Critical false positives (e.g., CDN/game/telemetry infrastructure).
             if (
                 source == "dns"
                 and not is_browser
                 and any(d.endswith(tld) for tld in COMMON_BENIGN_TLDS)
                 and not brand_hits
+                and not lookalike_hits
                 and "xn--" not in d
                 and not in_blacklist
             ):

@@ -414,3 +414,50 @@ def test_guard_service_persists_anti_scam_alert(tmp_path):
         assert 0.0 <= alert["score"] <= 1.0
     finally:
         service.stop()
+
+
+def test_brand_lookalike_and_shared_hosting_detection(scam_config):
+    det = ScamDetector(scam_config)
+
+    # 1. Brand lookalike (homoglyph rn->m, digit substitution, typosquatting)
+    for fake_domain in ("vietcornbank.com", "techc0mbank.net", "vietinbanck.com"):
+        res = det.analyze_url(f"https://{fake_domain}")
+        assert res["is_phishing"] is True, f"Missed lookalike {fake_domain}: {res}"
+        assert res["score_100"] >= 45.0
+        assert any("gần giống thương hiệu" in r.lower() for r in res["url_reasons"])
+
+    # Also caught via pure DNS Event 22 even on .com TLD
+    now = time.time()
+    pk = "{scam-test-lookalike}"
+    proc = _proc(pk, "nslookup.exe", r"C:\Windows\System32\nslookup.exe", now - 10.0, pid=43001)
+    ev = _event(
+        now - 3.0,
+        pk,
+        "dns_query",
+        "vietcornbank.com",
+        pid=43001,
+        extra={"query_name": "vietcornbank.com", "query_results": ""},
+    )
+    dns_alerts = det.detect([ev], [proc], [], now=now)
+    assert len(dns_alerts) >= 1
+    assert dns_alerts[0]["score"] >= 45.0
+
+    # 2. Shared-hosting phishing pages (brand + lure in path or subdomain)
+    for sh_phish in (
+        "https://sites.google.com/view/vietcombank-xacthuc-otp",
+        "https://vneid-verify.pages.dev/login",
+    ):
+        res = det.analyze_url(sh_phish)
+        assert res["is_phishing"] is True, f"Missed shared-hosting phishing {sh_phish}: {res}"
+        assert res["score_100"] >= 45.0
+        assert any("lưu trữ chung" in r.lower() for r in res["url_reasons"])
+
+    # 3. Benign shared-hosting pages must NOT be flagged by rules
+    for sh_benign in (
+        "https://sites.google.com/view/lop-11a-tin-hoc",
+        "https://docs.google.com/document/d/1234567890",
+    ):
+        h_score, _ = det._domain_risk(sh_benign)
+        assert h_score == 0.0, f"Benign shared hosting flagged by rules: {sh_benign} -> {h_score}"
+        res = det.analyze_url(sh_benign)
+        assert res["is_phishing"] is False, f"Benign shared hosting flagged: {sh_benign} -> {res}"
