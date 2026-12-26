@@ -1,0 +1,213 @@
+{
+  "seed": 42,
+  "epochs": 8,
+  "vocab_size": 40,
+  "dataset_meta": {
+    "phishvn": {
+      "archive_name": "PhishVN A Time-Stamped Vietnamese URL Phishing Dat.zip",
+      "archive_sha256": "3908112498eb51064a554fe2fc9373b53efcf256da16e6c5841d1a037f77664a",
+      "inner_zip": "PhishVN A Time-Stamped Vietnamese URL Phishing Dat/PhishVN_v3.1.1_open.zip",
+      "version": "v3.1.1 (DOI 10.17632/b97hxbxtpd.5)",
+      "raw_html_count": 0,
+      "inner_sha256": "4c610431fd275d8348695653eeacdece861dc7dc65ab09a2068d519247988968",
+      "raw_counts": {
+        "benign": 16410,
+        "phishing": 36706,
+        "total": 53116
+      },
+      "format_audit": {
+        "benign": {
+          "n": 16410,
+          "https_pct": 12.3,
+          "http_pct": 0.04,
+          "no_scheme_pct": 87.65,
+          "www_pct": 0.55,
+          "has_path_pct": 0.15,
+          "has_query_pct": 0.0
+        },
+        "phishing": {
+          "n": 36706,
+          "https_pct": 0.55,
+          "http_pct": 0.26,
+          "no_scheme_pct": 99.19,
+          "www_pct": 46.31,
+          "has_path_pct": 0.42,
+          "has_query_pct": 0.12
+        }
+      }
+    },
+    "phiusiil": {
+      "archive_name": "phiusiil+phishing+url+dataset.zip",
+      "archive_sha256": "0a639fd03aea6308c5b1c10c92aa23c2ce1505447a9137271865cd0badc9a59a",
+      "inner_csv": "PhiUSIIL_Phishing_URL_Dataset.csv",
+      "version": "UCI ML Repository ID 967",
+      "raw_html_count": 0,
+      "inner_sha256": "a236549cd369cd80bd478ff8e1779cbf44c58d5c3f79f7a51a1adbed7d06d1c6",
+      "raw_counts": {
+        "benign": 134850,
+        "phishing": 100945,
+        "total": 235795
+      },
+      "format_audit": {
+        "benign": {
+          "n": 134850,
+          "https_pct": 100.0,
+          "http_pct": 0.0,
+          "no_scheme_pct": 0.0,
+          "www_pct": 100.0,
+          "has_path_pct": 0.0,
+          "has_query_pct": 0.0
+        },
+        "phishing": {
+          "n": 100945,
+          "https_pct": 48.74,
+          "http_pct": 51.26,
+          "no_scheme_pct": 0.0,
+          "www_pct": 41.35,
+          "has_path_pct": 27.2,
+          "has_query_pct": 6.02
+        }
+      }
+    },
+    "dedup_and_split": {
+      "duplicates_dropped": 34195,
+      "phishvn_cross_split_domains_resolved": 7,
+      "overlap_train_val": 0,
+      "overlap_train_test": 0,
+      "overlap_val_test": 0,
+      "splits": {
+        "train": {
+          "total": 175103,
+          "benign": 105229,
+          "phishing": 69874,
+          "phishvn": 25148,
+          "phiusiil": 149955,
+          "unique_root_domains": 141356
+        },
+        "val": {
+          "total": 44673,
+          "benign": 21674,
+          "phishing": 22999,
+          "phishvn": 4437,
+          "phiusiil": 40236,
+          "unique_root_domains": 30303
+        },
+        "test": {
+          "total": 34940,
+          "benign": 23751,
+          "phishing": 11189,
+          "phishvn": 6600,
+          "phiusiil": 28340,
+          "unique_root_domains": 30248
+        }
+      }
+    }
+  },
+  "with_official_domain": {
+    "use_official_domain": true,
+    "val_all": {
+      "n": 44673,
+      "tp": 18460,
+      "fp": 856,
+      "tn": 20818,
+      "fn": 4539,
+      "accuracy": 0.8792,
+      "precision": 0.9557,
+      "recall": 0.8026,
+      "f1": 0.8725,
+      "fpr": 0.0395
+    },
+    "test_all": {
+      "n": 34940,
+      "tp": 6750,
+      "fp": 827,
+      "tn": 22924,
+      "fn": 4439,
+      "accuracy": 0.8493,
+      "precision": 0.8909,
+      "recall": 0.6033,
+      "f1": 0.7194,
+      "fpr": 0.0348
+    },
+    "test_phishvn": {
+      "n": 6600,
+      "tp": 2103,
+      "fp": 165,
+      "tn": 3641,
+      "fn": 691,
+      "accuracy": 0.8703,
+      "precision": 0.9272,
+      "recall": 0.7527,
+      "f1": 0.8309,
+      "fpr": 0.0434
+    },
+    "test_phiusiil": {
+      "n": 28340,
+      "tp": 4647,
+      "fp": 662,
+      "tn": 19283,
+      "fn": 3748,
+      "accuracy": 0.8444,
+      "precision": 0.8753,
+      "recall": 0.5535,
+      "f1": 0.6782,
+      "fpr": 0.0332
+    }
+  },
+  "without_official_domain": {
+    "use_official_domain": false,
+    "val_all": {
+      "n": 44673,
+      "tp": 18675,
+      "fp": 1016,
+      "tn": 20658,
+      "fn": 4324,
+      "accuracy": 0.8805,
+      "precision": 0.9484,
+      "recall": 0.812,
+      "f1": 0.8749,
+      "fpr": 0.0469
+    },
+    "test_all": {
+      "n": 34940,
+      "tp": 6918,
+      "fp": 996,
+      "tn": 22755,
+      "fn": 4271,
+      "accuracy": 0.8493,
+      "precision": 0.8741,
+      "recall": 0.6183,
+      "f1": 0.7243,
+      "fpr": 0.0419
+    },
+    "test_phishvn": {
+      "n": 6600,
+      "tp": 2184,
+      "fp": 199,
+      "tn": 3607,
+      "fn": 610,
+      "accuracy": 0.8774,
+      "precision": 0.9165,
+      "recall": 0.7817,
+      "f1": 0.8437,
+      "fpr": 0.0523
+    },
+    "test_phiusiil": {
+      "n": 28340,
+      "tp": 4734,
+      "fp": 797,
+      "tn": 19148,
+      "fn": 3661,
+      "accuracy": 0.8427,
+      "precision": 0.8559,
+      "recall": 0.5639,
+      "f1": 0.6799,
+      "fpr": 0.04
+    }
+  },
+  "exported_model": "without_official_domain",
+  "exported_weights_sha256": "cb39ef8d7733857a12991d1073e67df823800123500c4b43b35d67da85ab80e4",
+  "exported_vocab_sha256": "d12800fefee8d451d352884a9ed3087f430527567526e4841908f92794a6030a",
+  "numpy_avg_ms_100runs": 0.586,
+  "total_elapsed_sec": 248.0
+}

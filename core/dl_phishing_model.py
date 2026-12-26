@@ -148,6 +148,42 @@ def normalize_url_input(url_or_domain: str) -> str:
     return text
 
 
+def canonicalize_url_for_model(url_or_domain: str) -> str:
+    """Canonicalize to lowercase hostname without scheme, leading www., port, or path/query.
+
+    Prevents the 1D-CNN from exploiting dataset formatting artifacts (e.g. PhiUSIIL
+    has 100% https, 100% www., and 0% path on benign URLs vs 27.2% path on phishing)
+    and makes training features 100% identical to scheme/path-less Sysmon Event 22 DNS queries.
+    """
+    host = extract_host(url_or_domain)
+    if host.startswith("www."):
+        host = host[4:]
+    return host.rstrip(".")
+
+
+CCSLD_SECOND_LEVEL = frozenset({
+    "com", "co", "gov", "go", "edu", "ac", "net", "org", "ne", "or",
+    "mil", "gv", "int", "info", "biz", "nom", "name", "pro", "id",
+})
+
+
+def extract_root_domain(url_or_domain: str) -> str:
+    """Extract registered root domain (handles 2-letter ccTLDs with standard second-level labels)."""
+    host = extract_host(url_or_domain)
+    if not host:
+        return ""
+    if host.startswith("www."):
+        host = host[4:]
+    if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host):
+        return host
+    parts = [p for p in host.split(".") if p]
+    if len(parts) >= 3 and len(parts[-1]) == 2 and parts[-2] in CCSLD_SECOND_LEVEL:
+        return ".".join(parts[-3:])
+    if len(parts) >= 2:
+        return ".".join(parts[-2:])
+    return host
+
+
 def extract_host(url: str) -> str:
     try:
         parsed = urlparse(normalize_url_input(url))
@@ -179,17 +215,25 @@ def encode_url_chars(url: str, vocab: Dict[str, int], max_len: int = MAX_URL_LEN
 def extract_tabular_features(
     url: str,
     html_content: Optional[str] = None,
+    use_official_domain: bool = True,
 ) -> Tuple[np.ndarray, List[str], List[str]]:
-    """Extract 16 PhiUSIIL + PhishVN lexical & HTML/DOM features plus human reasons."""
+    """Extract 16 lexical & HTML/DOM features plus human reasons.
+
+    Uses canonicalized URL (no scheme, no leading www.) so training and runtime
+    features match identically and cannot exploit http/https or www. artifacts.
+    """
     norm_url = normalize_url_input(url)
+    canon_url = canonicalize_url_for_model(url)
     host = extract_host(norm_url)
+    if host.startswith("www."):
+        host = host[4:]
     html_text = (html_content or "").strip()
     html_lower = html_text.lower()
 
     url_reasons: List[str] = []
     html_reasons: List[str] = []
 
-    url_len_norm = min(len(norm_url), 200) / 200.0
+    url_len_norm = min(len(canon_url), 200) / 200.0
     domain_ent = min(_shannon_entropy(host), 5.0) / 5.0
     has_ip = 1.0 if re.match(r"^\d{1,3}(\.\d{1,3}){3}$", host) else 0.0
     if has_ip:
@@ -208,19 +252,21 @@ def extract_tabular_features(
     if has_punycode:
         url_reasons.append("Tên miền dùng ký tự mã hóa punycode (xn--) để ngụy trang")
 
-    official = 1.0 if is_official_host(host) else 0.0
+    is_official = is_official_host(host)
+    official = (1.0 if is_official else 0.0) if use_official_domain else 0.0
     labels = [p for p in re.split(r"[.\-_]+", host) if p]
     brand_hits = [b for b in BRAND_KEYWORDS if b in labels or (len(b) >= 5 and any(b in lb for lb in labels))]
-    brand_typo = 1.0 if (brand_hits and not official) else 0.0
+    brand_typo = 1.0 if (brand_hits and not is_official) else 0.0
     if brand_typo:
         url_reasons.append("Tên miền giả mạo thương hiệu/dịch vụ: " + ", ".join(brand_hits[:3]))
 
-    if "-" in host and not official:
+    if "-" in host and not is_official:
         url_reasons.append("Tên miền chứa dấu gạch ngang bất thường")
 
-    is_https = 1.0 if norm_url.lower().startswith("https://") else 0.0
-    if not is_https and not official and host:
-        url_reasons.append("Kết nối không dùng HTTPS bảo mật")
+    # Scheme (http/https) is intentionally zeroed so the model cannot cheat on
+    # dataset formatting artifacts (e.g., PhiUSIIL 100% https benign) and matches
+    # scheme-less Sysmon Event 22 DNS queries at runtime.
+    is_https = 0.0
 
     has_html = 1.0 if len(html_lower) > 0 else 0.0
 
@@ -334,13 +380,18 @@ class DLPhishingClassifier:
         self,
         weights_path: Optional[str] = None,
         vocab_path: Optional[str] = None,
+        use_official_domain: Optional[bool] = None,
     ):
         self.weights_path = weights_path or _get_artifact_path("phishing_dl_weights.npz")
         self.vocab_path = vocab_path or _get_artifact_path("vocab.json")
         self.vocab: Dict[str, int] = {"<PAD>": 0, "<UNK>": 1}
         self.weights: Dict[str, np.ndarray] = {}
         self.loaded = False
+        self.use_official_domain = True
+        self.trained_with_html = True
         self._load()
+        if use_official_domain is not None:
+            self.use_official_domain = bool(use_official_domain)
 
     def _load(self) -> None:
         if not (os.path.exists(self.weights_path) and os.path.exists(self.vocab_path)):
@@ -348,7 +399,14 @@ class DLPhishingClassifier:
             return
         try:
             with open(self.vocab_path, "r", encoding="utf-8") as fh:
-                self.vocab = json.load(fh)
+                raw_vocab = json.load(fh)
+            if isinstance(raw_vocab, dict) and "tokens" in raw_vocab:
+                self.vocab = {str(k): int(v) for k, v in raw_vocab["tokens"].items()}
+                meta = raw_vocab.get("meta") or {}
+                self.use_official_domain = bool(meta.get("use_official_domain", True))
+                self.trained_with_html = bool(meta.get("trained_with_html", False))
+            else:
+                self.vocab = {str(k): int(v) for k, v in raw_vocab.items()}
             data = np.load(self.weights_path)
             self.weights = {k: data[k].astype(np.float32) for k in data.files}
             self.loaded = True
@@ -401,6 +459,7 @@ class DLPhishingClassifier:
         url_or_domain: str,
         html_content: Optional[str] = None,
         fetch_html: bool = False,
+        use_official_domain: Optional[bool] = None,
     ) -> Dict[str, Any]:
         t0 = time.perf_counter()
         html_fetched = False
@@ -409,11 +468,17 @@ class DLPhishingClassifier:
             actual_html = safe_fetch_html(url_or_domain)
             html_fetched = actual_html is not None
 
-        tab_vec, url_reasons, html_reasons = extract_tabular_features(url_or_domain, actual_html)
+        eff_official = self.use_official_domain if use_official_domain is None else bool(use_official_domain)
+        tab_vec, url_reasons, html_reasons = extract_tabular_features(
+            url_or_domain,
+            actual_html,
+            use_official_domain=eff_official,
+        )
         host = extract_host(url_or_domain)
+        has_html = bool(actual_html and actual_html.strip())
 
         if self.loaded:
-            url_ids = encode_url_chars(normalize_url_input(url_or_domain), self.vocab)
+            url_ids = encode_url_chars(canonicalize_url_for_model(url_or_domain), self.vocab)
             phishing_prob, url_prob, html_prob = self._forward_numpy(url_ids, tab_vec)
         else:
             # Heuristic fallback if weights file not yet trained
@@ -421,15 +486,28 @@ class DLPhishingClassifier:
             html_prob = float(min(1.0, 0.4 * tab_vec[10] + 0.35 * tab_vec[11] + 0.3 * tab_vec[12] + 0.25 * tab_vec[13]))
             phishing_prob = max(url_prob, html_prob) * (0.1 if tab_vec[15] > 0.5 else 1.0)
 
-        # Official domain guard: never falsely flag whitelisted official domains
-        # unless the HTML itself contains overt external credential exfiltration.
-        if tab_vec[15] > 0.5 and tab_vec[12] == 0.0 and tab_vec[13] == 0.0:
+        # When DL weights were trained on URL-only corpora (0 raw HTML samples),
+        # evaluate fetched HTML DOM cues transparently via explicit DOM scoring.
+        if has_html and not self.trained_with_html:
+            dom_score = float(min(
+                1.0,
+                0.35 * tab_vec[10]
+                + 0.30 * tab_vec[11]
+                + 0.30 * tab_vec[12]
+                + 0.20 * tab_vec[13]
+                + 0.15 * tab_vec[14]
+                + (0.15 if tab_vec[9] == 0.0 and not is_official_host(host) else 0.0),
+            ))
+            html_prob = dom_score
+            phishing_prob = max(phishing_prob, dom_score)
+
+        # Official domain guard (only when use_official_domain is enabled)
+        if eff_official and tab_vec[15] > 0.5 and tab_vec[12] == 0.0 and tab_vec[13] == 0.0:
             phishing_prob = min(phishing_prob, 0.08)
             url_prob = min(url_prob, 0.08)
 
         score_100 = round(max(0.0, min(100.0, phishing_prob * 100.0)), 1)
         is_phishing = phishing_prob >= 0.5
-        has_html = bool(actual_html and actual_html.strip())
         scam_type = (
             "FAKE_WEBPAGE"
             if (has_html and html_prob >= 0.5 and (html_prob >= url_prob or len(html_reasons) >= 2))
