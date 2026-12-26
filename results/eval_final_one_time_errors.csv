@@ -1,0 +1,21 @@
+error_type,source,true_label,pred_combined,ai_prob,rule_score,combined_score,rule_reasons,url_defanged
+FP,tranco_100k_plus,0,1,0.9873,25.0,98.7,Đuôi tên miền rủi ro cao,hxxps://qbegzoozqn[.]top
+FP,tranco_100k_plus,0,1,0.9925,25.0,99.2,Đuôi tên miền rủi ro cao,hxxps://dzwslcbkdbogqgc[.]top
+FP,tranco_100k_plus,0,1,0.8746,5.0,87.5,Tên miền chứa nhiều chữ số,hxxps://as7850[.]net
+FP,tranco_100k_plus,0,1,0.9916,25.0,99.2,Đuôi tên miền rủi ro cao,hxxps://usogiiiftddtsbk[.]top
+FP,tranco_100k_plus,0,1,0.9926,30.0,99.3,Đuôi tên miền rủi ro cao; Tên miền chứa nhiều chữ số,hxxps://854854[.]cc
+FP,tranco_100k_plus,0,1,0.8425,5.0,84.3,Tên miền chứa nhiều chữ số,hxxps://wqswl2940637fafa[.]com
+FP,tranco_100k_plus,0,1,0.9986,25.0,99.9,Đuôi tên miền rủi ro cao,hxxps://bxnfdemgpkzgbr[.]top
+FP,tranco_100k_plus,0,1,0.8899,0.0,89.0,,hxxps://nbxxjxc[.]com
+FP,tranco_100k_plus,0,1,0.905,25.0,90.5,Đuôi tên miền rủi ro cao,hxxps://mp3[.]cc
+FP,tranco_100k_plus,0,1,0.8783,0.0,87.8,,hxxps://hfxzyykj[.]com
+FN,openphish_final_new,1,0,0.2799,25.0,28.0,Đuôi tên miền rủi ro cao,hxxps://rewardsttkbrl[.]cc/
+FN,openphish_final_new,1,0,0.1401,0.0,14.0,,hxxps://mfacebook[.]vn/trangnguyen92?TkW&XQ9
+FN,openphish_final_new,1,0,0.5878,5.0,58.8,Tên miền chứa nhiều chữ số,hxxp://121ae4[.]rialona[.]at/stakings/cab397sk[.]php
+FN,openphish_final_new,1,0,0.1581,0.0,15.8,,hxxps://bloxlink[.]gr/redirect[.]html
+FN,openphish_final_new,1,0,0.1944,10.0,19.4,Tên miền chứa dấu gạch ngang bất thường,hxxps://fidelity-points[.]com/
+FN,openphish_final_new,1,0,0.4038,0.0,40.4,,hxxp://www[.]abrilzasso[.]store/
+FN,openphish_final_new,1,0,0.1775,0.0,17.8,,hxxps://akariu[.]com/mobile/
+FN,openphish_final_new,1,0,0.1194,0.0,11.9,,hxxps://www[.]lannoams[.]com/
+FN,openphish_final_new,1,0,0.5357,10.0,53.6,Tên miền chứa dấu gạch ngang bất thường,hxxps://biz-in-box[.]com/sas/11[.]php/
+FN,openphish_final_new,1,0,0.7681,0.0,76.8,,hxxps://s[.]teaqew[.]homes/p/tbt-egi/jmencser/

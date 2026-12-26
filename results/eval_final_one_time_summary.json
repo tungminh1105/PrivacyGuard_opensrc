@@ -1,0 +1,61 @@
+{
+  "eval_date": "2026-12-26",
+  "frozen_model_commit": "5b8fbe6",
+  "sources": {
+    "tranco_file": "tranco_top1m.zip",
+    "tranco_sha256": "b732900830eb2759de500b1b67d31312f9362cf0b2af518d95c6b90558b7b109",
+    "tranco_rank_range": [
+      100000,
+      102272
+    ],
+    "openphish_final_file": "openphish_feed_final.txt",
+    "openphish_final_sha256": "913d4522eda43575470887b88d03d8b728ff3cab1442b7f6b167e471c0d061c6",
+    "openphish_final_raw_lines": 300
+  },
+  "counts": {
+    "total": 2046,
+    "clean_tranco_100k_plus": 2000,
+    "phishing_openphish_brand_new": 46,
+    "excluded_all_earlier_roots": 239018
+  },
+  "thresholds": {
+    "rule_alert_threshold": 40.0,
+    "ai_alert_threshold": 80.0
+  },
+  "rules_only": {
+    "n": 2046,
+    "tp": 3,
+    "fp": 3,
+    "tn": 1997,
+    "fn": 43,
+    "accuracy": 0.9775,
+    "precision": 0.5,
+    "recall": 0.0652,
+    "f1": 0.1154,
+    "fpr": 0.0015
+  },
+  "ai_only": {
+    "n": 2046,
+    "tp": 18,
+    "fp": 95,
+    "tn": 1905,
+    "fn": 28,
+    "accuracy": 0.9399,
+    "precision": 0.1593,
+    "recall": 0.3913,
+    "f1": 0.2264,
+    "fpr": 0.0475
+  },
+  "combined": {
+    "n": 2046,
+    "tp": 19,
+    "fp": 98,
+    "tn": 1902,
+    "fn": 27,
+    "accuracy": 0.9389,
+    "precision": 0.1624,
+    "recall": 0.413,
+    "f1": 0.2331,
+    "fpr": 0.049
+  }
+}
