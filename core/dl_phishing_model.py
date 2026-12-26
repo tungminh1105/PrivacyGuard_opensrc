@@ -479,7 +479,12 @@ class DLPhishingClassifier:
 
         if self.loaded:
             url_ids = encode_url_chars(canonicalize_url_for_model(url_or_domain), self.vocab)
-            phishing_prob, url_prob, html_prob = self._forward_numpy(url_ids, tab_vec)
+            nn_tab_vec = tab_vec.copy()
+            if not self.trained_with_html:
+                # Zero out HTML/DOM feature slots [8:15] (has_html..dl_link) before
+                # neural-network forward pass because weights were trained on URL-only data.
+                nn_tab_vec[8:15] = 0.0
+            phishing_prob, url_prob, html_prob = self._forward_numpy(url_ids, nn_tab_vec)
         else:
             # Heuristic fallback if weights file not yet trained
             url_prob = float(min(1.0, 0.45 * tab_vec[6] + 0.35 * tab_vec[4] + 0.25 * tab_vec[5] + 0.2 * tab_vec[2]))

@@ -508,14 +508,25 @@ def main() -> None:
         splits, vocab, use_official_domain=False, epochs=args.epochs, batch_size=args.batch_size, seed=args.seed
     )
 
-    # Export clean model (WITHOUT is_official_domain shortcut so DL generalizes honestly)
-    export_weights(model_no, vocab, use_official_domain=False)
+    # Select model strictly by Validation F1 (never using test set for model selection)
+    val_f1_with = metrics_with["val_all"]["f1"]
+    val_f1_no = metrics_no["val_all"]["f1"]
+    if val_f1_no >= val_f1_with:
+        selected_name = "without_official_domain"
+        selected_model = model_no
+        selected_use_official = False
+    else:
+        selected_name = "with_official_domain"
+        selected_model = model_with
+        selected_use_official = True
+
+    export_weights(selected_model, vocab, use_official_domain=selected_use_official)
 
     # Benchmark pure-NumPy runtime inference latency
     clf = DLPhishingClassifier(weights_path=str(WEIGHTS_PATH), vocab_path=str(VOCAB_PATH))
     t0 = time.perf_counter()
     for i in range(100):
-        clf.predict(splits["test"][i % len(splits["test"])]["raw_url"])
+        clf.predict(splits["val"][i % len(splits["val"])]["raw_url"])
     avg_ms = ((time.perf_counter() - t0) / 100.0) * 1000.0
 
     summary = {
@@ -525,7 +536,8 @@ def main() -> None:
         "dataset_meta": meta,
         "with_official_domain": metrics_with,
         "without_official_domain": metrics_no,
-        "exported_model": "without_official_domain",
+        "selection_criterion": "val_all.f1",
+        "exported_model": selected_name,
         "exported_weights_sha256": sha256_file(WEIGHTS_PATH),
         "exported_vocab_sha256": sha256_file(VOCAB_PATH),
         "numpy_avg_ms_100runs": round(avg_ms, 3),
@@ -534,6 +546,18 @@ def main() -> None:
     SUMMARY_PATH.parent.mkdir(parents=True, exist_ok=True)
     with open(SUMMARY_PATH, "w", encoding="utf-8") as fh:
         json.dump(summary, fh, ensure_ascii=False, indent=2)
+
+    print("\n" + "=" * 72)
+    print("  ABLATION COMPARISON (VALIDATION SET — MODEL SELECTION CRITERION)")
+    print("=" * 72)
+    for name, m in [("WITH is_official_domain", metrics_with), ("WITHOUT is_official_domain", metrics_no)]:
+        va = m["val_all"]
+        print(
+            f"  [{name}] Val ALL (n={va['n']}): Acc={va['accuracy']*100:.2f}% | Prec={va['precision']*100:.2f}% "
+            f"| Rec={va['recall']*100:.2f}% | F1={va['f1']*100:.2f}% | FPR={va['fpr']*100:.2f}% "
+            f"(TP={va['tp']}, FP={va['fp']}, TN={va['tn']}, FN={va['fn']})"
+        )
+    print(f"  => Selected strictly by Val F1: {selected_name}")
 
     print("\n" + "=" * 72)
     print("  ABLATION COMPARISON (TEST SET — ZERO ROOT-DOMAIN OVERLAP)")
