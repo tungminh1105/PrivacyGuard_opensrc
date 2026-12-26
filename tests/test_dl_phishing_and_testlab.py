@@ -88,6 +88,48 @@ def test_html_features_zeroed_before_nn_when_trained_without_html():
     assert len(res_with_html["html_reasons"]) >= 3
 
 
+def test_clean_login_page_not_flagged_and_fake_login_flagged():
+    """Normal login page (password input only) must NOT alert; fake phishing page MUST alert."""
+    det = ScamDetector({})
+
+    clean_login_html = (
+        "<html><head><title>Cổng đăng nhập thành viên - ExampleNews</title></head>"
+        "<body><form action='/auth/login' method='post'>"
+        "<label>Email</label><input type='email' name='email'/>"
+        "<label>Mật khẩu</label><input type='password' name='password'/>"
+        "<button type='submit'>Đăng nhập</button></form></body></html>"
+    )
+    clean_res = det.analyze_url("https://vnexpress.net/login", html_content=clean_login_html)
+    assert clean_res["is_phishing"] is False
+    assert clean_res["html_prob"] < 0.4
+
+    # Generic non-official site with ordinary login form (no OTP/CCCD, no external form)
+    clean_generic = det.dl_classifier.predict(
+        "https://example-news-portal.org/login", html_content=clean_login_html
+    )
+    assert clean_generic["html_prob"] < 0.4
+
+    # Fake phishing page (password + OTP/CCCD + external form) MUST be flagged
+    fake_res = det.analyze_url("https://portal-verify-2026.top/check", html_content=FAKE_PHISHING_HTML)
+    assert fake_res["is_phishing"] is True
+    assert fake_res["html_prob"] >= 0.5
+    assert fake_res["scam_type"] == "FAKE_WEBPAGE"
+
+
+def test_common_words_not_lookalike_and_unified_brands_on_shared_hosting():
+    """Generic words (finance, cloud) must not trigger lookalike; unified brands work on shared hosting."""
+    det = ScamDetector({})
+
+    for benign_sub in ("finance.yahoo.com", "finance.vietstock.vn", "cloud.viettel.vn", "cloud.fpt.vn"):
+        r_score, r_reasons = det._domain_risk(benign_sub)
+        assert r_score == 0.0, f"Common word misclassified as lookalike: {benign_sub} -> {r_reasons}"
+
+    # Unified brand list includes shorter Vietnamese brands like momo/bidv on shared hosting
+    sh_res = det.analyze_url("https://sites.google.com/view/nhanqua-momo")
+    assert sh_res["is_phishing"] is True
+    assert sh_res["score_100"] >= 65.0
+
+
 def test_scam_detector_analyze_url_returns_friendly_fields():
     det = ScamDetector({})
     res = det.analyze_url("http://mbbank-xacthuc.vip/otp", html_content=FAKE_PHISHING_HTML)

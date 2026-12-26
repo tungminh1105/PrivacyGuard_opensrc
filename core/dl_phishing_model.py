@@ -113,6 +113,25 @@ SENSITIVE_HTML_KEYWORDS = (
     "xac minh tai khoan",
 )
 
+# High-risk phishing lure keywords (distinct from ordinary login words like "password"/"mật khẩu")
+HIGH_RISK_HTML_LURE_KEYWORDS = (
+    "otp",
+    "mã xác thực",
+    "ma xac thuc",
+    "cccd",
+    "căn cước",
+    "can cuoc",
+    "số thẻ",
+    "so the",
+    "cvv",
+    "chuyển tiền",
+    "chuyen tien",
+    "cập nhật khẩn",
+    "cap nhat khan",
+    "xác minh tài khoản",
+    "xac minh tai khoan",
+)
+
 SUSPICIOUS_DL_EXTS = (".exe", ".apk", ".msi", ".bat", ".cmd", ".ps1", ".scr", ".vbs", ".zip", ".rar")
 
 
@@ -493,16 +512,40 @@ class DLPhishingClassifier:
 
         # When DL weights were trained on URL-only corpora (0 raw HTML samples),
         # evaluate fetched HTML DOM cues transparently via explicit DOM scoring.
+        # A normal login page (only <input type="password"> + ordinary login words,
+        # without external form action, hidden iframe/JS obfuscation, suspicious
+        # download links, or high-risk OTP/CCCD/CVV lures) must NOT be flagged.
         if has_html and not self.trained_with_html:
-            dom_score = float(min(
-                1.0,
-                0.35 * tab_vec[10]
-                + 0.30 * tab_vec[11]
-                + 0.30 * tab_vec[12]
-                + 0.20 * tab_vec[13]
-                + 0.15 * tab_vec[14]
-                + (0.15 if tab_vec[9] == 0.0 and not is_official_host(host) else 0.0),
-            ))
+            html_lower = (actual_html or "").lower()
+            high_risk_hits = [kw for kw in HIGH_RISK_HTML_LURE_KEYWORDS if kw in html_lower]
+            high_risk_ratio = min(len(high_risk_hits), 4) / 4.0
+            has_pwd_flag = tab_vec[10] > 0.5
+            has_ext_form = tab_vec[12] > 0.5
+            has_hidden_js = tab_vec[13] > 0.5
+            has_dl_link = tab_vec[14] > 0.5
+            title_mismatch = tab_vec[9] == 0.0 and not is_official_host(host)
+
+            corroborating_signals = (
+                int(len(high_risk_hits) >= 1)
+                + int(has_ext_form)
+                + int(has_hidden_js)
+                + int(has_dl_link)
+            )
+            if corroborating_signals == 0:
+                # Normal login page (password input only, no phishing corroboration)
+                dom_score = 0.15 if (has_pwd_flag and title_mismatch) else (0.10 if has_pwd_flag else 0.0)
+                if dom_score < 0.4:
+                    html_reasons = []
+            else:
+                dom_score = float(min(
+                    1.0,
+                    (0.30 if has_pwd_flag else 0.0)
+                    + 0.40 * high_risk_ratio
+                    + (0.40 if has_ext_form else 0.0)
+                    + (0.25 if has_hidden_js else 0.0)
+                    + (0.20 if has_dl_link else 0.0)
+                    + (0.15 if title_mismatch else 0.0),
+                ))
             html_prob = dom_score
             phishing_prob = max(phishing_prob, dom_score)
 

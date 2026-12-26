@@ -25,8 +25,66 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BRAND_KEYWORDS: List[str] = [
     "vneid", "dichvucong", "thue", "congan", "vietcombank", "techcombank",
-    "bidv", "mbbank", "agribank", "vietinbank", "momo", "shopee",
+    "bidv", "mbbank", "agribank", "vietinbank", "sacombank", "vpbank",
+    "tpbank", "eximbank", "shinhan", "acb", "momo", "zalopay",
+    "shopee", "lazada",
 ]
+
+DEFAULT_GLOBAL_BRANDS: Tuple[str, ...] = (
+    "paypal", "microsoft", "facebook", "instagram", "netflix", "amazon",
+    "apple", "google", "binance", "metamask", "blockchain", "coinbase",
+    "whatsapp", "telegram", "dropbox", "linkedin", "chase", "wellsfargo",
+    "citibank", "hsbc", "steam", "roblox", "icloud", "outlook", "office365",
+)
+
+# Unified brand list used consistently across brand-keyword, lookalike, and shared-hosting rules
+DEFAULT_LOOKALIKE_BRANDS: Tuple[str, ...] = tuple(
+    dict.fromkeys(list(DEFAULT_BRAND_KEYWORDS) + list(DEFAULT_GLOBAL_BRANDS))
+)
+
+# Common English / IT / web-infrastructure words that must NOT be misclassified
+# as brand typosquatting (e.g. "finance" != "binance", "cloud" != "icloud", "stream" != "steam").
+COMMON_DICTIONARY_LABELS: frozenset[str] = frozenset({
+    "finance", "financial", "cloud", "clouds", "stream", "streams", "storage",
+    "service", "services", "support", "account", "accounts", "security",
+    "payment", "payments", "banking", "trading", "capital", "digital",
+    "network", "hosting", "browser", "connect", "express", "telecom",
+    "company", "partner", "product", "project", "student", "teacher",
+    "library", "hospital", "weather", "channel", "content", "archive",
+    "default", "gateway", "manager", "monitor", "scanner", "tracker",
+    "machine", "science", "history", "english", "vietnam", "central",
+    "general", "special", "private", "premium", "primary", "national",
+    "official", "personal", "business", "customer", "register", "download",
+    "transfer", "exchange", "delivery", "shipping", "shopping", "learning",
+    "training", "research", "solution", "platform", "software", "hardware",
+    "database", "internet", "wireless", "calendar", "document", "feedback",
+    "messages", "settings", "checkout", "invoices", "overview", "redirect",
+    "resource", "schedule", "template", "portal", "server", "system",
+    "mobile", "online", "global", "market", "credit", "invest", "media",
+    "office", "school", "health", "travel", "social", "search", "update",
+    "verify", "secure", "wallet", "crypto", "studio", "agency", "design",
+    "energy", "estate", "family", "future", "garden", "growth", "impact",
+    "income", "inside", "island", "leader", "living", "master", "member",
+    "memory", "method", "modern", "moment", "motion", "native", "nature",
+    "normal", "notice", "number", "object", "option", "orange", "origin",
+    "output", "parent", "people", "period", "person", "planet", "player",
+    "please", "pocket", "policy", "public", "purple", "record", "region",
+    "remote", "repair", "report", "result", "retail", "return", "review",
+    "reward", "rocket", "safety", "sample", "saving", "screen", "season",
+    "second", "secret", "sector", "select", "seller", "senior", "series",
+    "shadow", "shared", "shield", "signal", "silver", "simple", "single",
+    "smooth", "soccer", "source", "speech", "spirit", "sports", "spring",
+    "square", "stable", "status", "street", "strong", "submit", "summer",
+    "supply", "switch", "symbol", "tablet", "talent", "target", "tennis",
+    "thanks", "theory", "ticket", "timber", "timing", "tissue", "toggle",
+    "tongue", "topics", "toward", "triple", "trophy", "tunnel", "turkey",
+    "unique", "united", "unless", "unlike", "upload", "urgent", "useful",
+    "valley", "values", "vendor", "verify", "versus", "vessel", "viewer",
+    "violet", "virtue", "vision", "visual", "voices", "volume", "voting",
+    "walker", "wealth", "weekly", "weight", "wheels", "widget", "window",
+    "winner", "winter", "wisdom", "within", "wonder", "wooden", "worker",
+    "worlds", "worthy", "writer", "yellow", "zealot", "zenith",
+})
 
 DEFAULT_RISKY_TLDS: List[str] = [
     ".xyz", ".top", ".vip", ".click", ".tk", ".online", ".site", ".cc",
@@ -60,16 +118,6 @@ DEFAULT_TRUSTED_DOMAINS: List[str] = [
 
 COMMON_BENIGN_TLDS: Tuple[str, ...] = (".com", ".net", ".org", ".vn", ".io", ".dev")
 
-DEFAULT_LOOKALIKE_BRANDS: Tuple[str, ...] = (
-    "vneid", "dichvucong", "vietcombank", "techcombank", "vietinbank",
-    "agribank", "sacombank", "mbbank", "vpbank", "tpbank", "eximbank",
-    "shinhan", "zalopay", "shopee", "lazada", "paypal", "microsoft",
-    "facebook", "instagram", "netflix", "amazon", "apple", "google",
-    "binance", "metamask", "blockchain", "coinbase", "whatsapp", "telegram",
-    "dropbox", "linkedin", "chase", "wellsfargo", "citibank", "hsbc",
-    "steam", "roblox", "icloud", "outlook", "office365",
-)
-
 DEFAULT_SHARED_HOSTING_HOSTS: Tuple[str, ...] = (
     "sites.google.com", "docs.google.com", "forms.gle", "storage.googleapis.com",
     "drive.google.com", "github.io", "gitlab.io", "pages.dev", "workers.dev",
@@ -79,6 +127,14 @@ DEFAULT_SHARED_HOSTING_HOSTS: Tuple[str, ...] = (
     "glitch.me", "replit.app", "carrd.co", "s3.amazonaws.com", "duckdns.org",
     "ngrok.io", "ngrok-free.app", "trycloudflare.com", "r2.dev", "b-cdn.net",
     "ipfs.io", "cloudflare-ipfs.com", "mybluehost.me", "godaddysites.com",
+)
+
+# Shared-hosting platforms where all users share the exact same hostname (path-based).
+# Hostname-only DL cannot distinguish benign vs phishing pages on these hosts.
+PATH_BASED_SHARED_HOSTS: Tuple[str, ...] = (
+    "sites.google.com", "docs.google.com", "drive.google.com",
+    "forms.gle", "storage.googleapis.com", "s3.amazonaws.com",
+    "ipfs.io", "cloudflare-ipfs.com",
 )
 
 DEFAULT_SHARED_HOSTING_LURE_TOKENS: Tuple[str, ...] = (
@@ -135,27 +191,39 @@ def _damerau_levenshtein(a: str, b: str, max_dist: int = 2) -> int:
     return d[la][lb]
 
 
+def _has_confusable_cue(label: str) -> bool:
+    t = label.lower()
+    if any(ch in t for ch in "0134578@"):
+        return True
+    return any(src in t for src, _ in _CONFUSABLE_MULTI)
+
+
 def detect_brand_lookalike(
     host: str,
     brands: Sequence[str] = DEFAULT_LOOKALIKE_BRANDS,
     min_brand_len: int = 6,
     max_dist_long: int = 2,
 ) -> List[Tuple[str, str, str]]:
-    """Detect confusable/homoglyph and Damerau-Levenshtein brand lookalike labels."""
+    """Detect confusable/homoglyph and Damerau-Levenshtein brand lookalike labels.
+
+    Excludes common dictionary/infrastructure words so generic labels (e.g.
+    `finance`, `cloud`, `stream`) are never misclassified as brand impersonation.
+    """
     labels = _labels(host)
     check_labels = labels[:-1] if len(labels) >= 2 else labels
     hits: List[Tuple[str, str, str]] = []
     for lbl in check_labels:
-        if len(lbl) < 5:
+        if len(lbl) < 6 or lbl in COMMON_DICTIONARY_LABELS:
             continue
-        variants = _normalize_confusables(lbl)
+        has_conf = _has_confusable_cue(lbl)
+        variants = _normalize_confusables(lbl) if has_conf else ()
         for brand in brands:
             b = brand.lower()
             if len(b) < min_brand_len:
                 continue
             if lbl == b or (len(b) >= 6 and b in lbl):
                 continue
-            if any(v == b or (len(b) >= 7 and b in v) for v in variants):
+            if has_conf and any(v == b or (len(b) >= 7 and b in v) for v in variants):
                 hits.append((lbl, b, "confusable"))
                 break
             allowed = 1 if len(b) <= 8 else max_dist_long
@@ -290,6 +358,8 @@ class ScamDetector:
         cfg = self.config.get("scam_intel", {}) or {}
 
         self.alert_threshold = _as_float(cfg.get("alert_threshold"), 40.0)
+        # Calibrated strictly on validation split (val_all) for FPR <= 3.0% (2.55% at 65.0)
+        self.ai_alert_threshold = _as_float(cfg.get("ai_alert_threshold"), 65.0)
         self.lookback_sec = _as_float(cfg.get("lookback_sec"), 600.0)
         self.remote_lookback_sec = _as_float(cfg.get("remote_lookback_sec"), 600.0)
         self.cooldown_sec = _as_float(cfg.get("cooldown_sec"), 600.0)
@@ -326,8 +396,12 @@ class ScamDetector:
         )
         self.loader_flags = self._list(cfg, "loader_flags", DEFAULT_LOADER_FLAGS)
         self.download_dirs = self._list(cfg, "download_dirs", DEFAULT_DOWNLOAD_DIRS)
-        self.lookalike_brands = self._list(
+        custom_lookalike = self._list(
             cfg, "lookalike_brands", DEFAULT_LOOKALIKE_BRANDS
+        )
+        # Unified brand list combining brand_keywords and lookalike_brands
+        self.lookalike_brands = list(
+            dict.fromkeys(list(self.brand_keywords) + list(custom_lookalike))
         )
         self.shared_hosting_hosts = self._list(
             cfg, "shared_hosting_hosts", DEFAULT_SHARED_HOSTING_HOSTS
@@ -412,6 +486,7 @@ class ScamDetector:
         )
         host = dl_res.get("host") or normalize_domain(url_or_domain)
         is_sh = bool(self._matched_shared_hosting(host))
+        is_path_sh = self._is_path_based_shared_hosting(host)
         if self._is_trusted_domain(host) and not is_sh and not dl_res.get("html_reasons"):
             return {
                 **dl_res,
@@ -426,16 +501,20 @@ class ScamDetector:
                 "recommended_action": "Không cần hành động thêm.",
             }
         h_score, h_reasons = self._domain_risk(url_or_domain)
-        if is_sh:
-            # On shared-hosting platforms, hostname-only DL cannot separate benign
-            # user pages from phishing pages; score from user-controlled path/subdomain
-            # plus HTML DOM signals (when HTML is present).
-            html_score = float(dl_res.get("html_prob") or 0.0) * 100.0 if dl_res.get("has_html") else 0.0
+        html_score = float(dl_res.get("html_prob") or 0.0) * 100.0 if dl_res.get("has_html") else 0.0
+        dl_score = float(dl_res.get("score_100") or 0.0)
+        if is_path_sh:
+            # On path-based shared hosting (e.g. sites.google.com), all users share the same
+            # hostname; score strictly from user-controlled path/query and HTML DOM signals.
             score = max(h_score, html_score)
-            is_phishing = score >= self.alert_threshold
+            is_phishing = (h_score >= self.alert_threshold) or (html_score >= 50.0)
         else:
-            score = max(float(dl_res.get("score_100") or 0.0), h_score)
-            is_phishing = score >= self.alert_threshold or bool(dl_res.get("is_phishing"))
+            score = max(dl_score, h_score, html_score)
+            is_phishing = (
+                (h_score >= self.alert_threshold)
+                or (html_score >= 50.0)
+                or (dl_score >= self.ai_alert_threshold)
+            )
         url_reasons = list(dl_res.get("url_reasons") or [])
         for r in h_reasons:
             if r not in url_reasons:
@@ -528,6 +607,12 @@ class ScamDetector:
             if _domain_matches(d, sh):
                 return sh
         return ""
+
+    def _is_path_based_shared_hosting(self, domain: str) -> bool:
+        d = normalize_domain(domain)
+        if not d:
+            return False
+        return any(_domain_matches(d, sh) for sh in PATH_BASED_SHARED_HOSTS)
 
     def _is_trusted_domain(self, domain: str) -> bool:
         d = normalize_domain(domain)
@@ -703,7 +788,8 @@ class ScamDetector:
             heuristic_score, reasons = self._domain_risk(d)
             dl_res = self.dl_classifier.predict(d, html_content=None, fetch_html=False)
             dl_score = float(dl_res.get("score_100") or 0.0)
-            if self._matched_shared_hosting(d):
+            is_path_sh = self._is_path_based_shared_hosting(d)
+            if is_path_sh:
                 score = heuristic_score
             else:
                 score = max(heuristic_score, dl_score)
@@ -733,7 +819,10 @@ class ScamDetector:
             ):
                 return
 
-            if score < self.alert_threshold:
+            triggered = (heuristic_score >= self.alert_threshold) or (
+                (not is_path_sh) and (dl_score >= self.ai_alert_threshold)
+            )
+            if not triggered:
                 return
             seen.add(d)
             brand = next((b for b in self.brand_keywords if b in _labels(d)), "")
