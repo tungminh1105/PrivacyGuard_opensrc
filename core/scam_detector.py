@@ -358,8 +358,9 @@ class ScamDetector:
         cfg = self.config.get("scam_intel", {}) or {}
 
         self.alert_threshold = _as_float(cfg.get("alert_threshold"), 40.0)
-        # Calibrated strictly on validation split (val_all) for FPR <= 3.0% (2.55% at 65.0)
-        self.ai_alert_threshold = _as_float(cfg.get("ai_alert_threshold"), 65.0)
+        # Calibrated strictly on augmented validation split (PhishVN + PhiUSIIL + Tranco val)
+        # so both val_all FPR (1.16%) and val_tranco FPR (2.62%) are <= 3.0%.
+        self.ai_alert_threshold = _as_float(cfg.get("ai_alert_threshold"), 80.0)
         self.lookback_sec = _as_float(cfg.get("lookback_sec"), 600.0)
         self.remote_lookback_sec = _as_float(cfg.get("remote_lookback_sec"), 600.0)
         self.cooldown_sec = _as_float(cfg.get("cooldown_sec"), 600.0)

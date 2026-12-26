@@ -1,0 +1,251 @@
+{
+  "seed": 42,
+  "epochs": 8,
+  "vocab_size": 40,
+  "tranco_meta": {
+    "source": "Tranco Top 1M (tranco-list.eu/top-1m.csv.zip)",
+    "note": "Tranco is a domain popularity list, NOT a verified-safe allowlist; never added to trusted_domains.",
+    "download_date": "2026-12-26",
+    "file_name": "tranco_top1m.zip",
+    "sha256": "b732900830eb2759de500b1b67d31312f9362cf0b2af518d95c6b90558b7b109",
+    "rank_range_used": [
+      6162,
+      46270
+    ],
+    "reserved_final_test_min_rank": 100000,
+    "train_added": 24000,
+    "val_added": 6000,
+    "total_added": 30000
+  },
+  "excluded_counts": {
+    "existing_phishvn_phiusiil_roots": 201907,
+    "seen_tranco_odd_roots": 5000,
+    "seen_tranco_even_roots": 2000,
+    "seen_openphish_roots": 129,
+    "total_excluded_roots": 209018
+  },
+  "augmented_counts": {
+    "train_total": 199103,
+    "train_benign": 129229,
+    "train_phishing": 69874,
+    "val_total": 50673,
+    "val_benign": 27674,
+    "val_phishing": 22999
+  },
+  "val_threshold_sweep": [
+    {
+      "tau_ai": 0.4,
+      "val_all": {
+        "n": 50673,
+        "tp": 18467,
+        "fp": 1639,
+        "tn": 26035,
+        "fn": 4532,
+        "accuracy": 0.8782,
+        "precision": 0.9185,
+        "recall": 0.8029,
+        "f1": 0.8568,
+        "fpr": 0.0592
+      },
+      "val_tranco_fp": 696,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.116,
+      "meets_both_fpr_le_3pct": false
+    },
+    {
+      "tau_ai": 0.45,
+      "val_all": {
+        "n": 50673,
+        "tp": 18233,
+        "fp": 1355,
+        "tn": 26319,
+        "fn": 4766,
+        "accuracy": 0.8792,
+        "precision": 0.9308,
+        "recall": 0.7928,
+        "f1": 0.8563,
+        "fpr": 0.049
+      },
+      "val_tranco_fp": 599,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.0998,
+      "meets_both_fpr_le_3pct": false
+    },
+    {
+      "tau_ai": 0.5,
+      "val_all": {
+        "n": 50673,
+        "tp": 18018,
+        "fp": 1126,
+        "tn": 26548,
+        "fn": 4981,
+        "accuracy": 0.8795,
+        "precision": 0.9412,
+        "recall": 0.7834,
+        "f1": 0.8551,
+        "fpr": 0.0407
+      },
+      "val_tranco_fp": 518,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.0863,
+      "meets_both_fpr_le_3pct": false
+    },
+    {
+      "tau_ai": 0.55,
+      "val_all": {
+        "n": 50673,
+        "tp": 17800,
+        "fp": 941,
+        "tn": 26733,
+        "fn": 5199,
+        "accuracy": 0.8788,
+        "precision": 0.9498,
+        "recall": 0.7739,
+        "f1": 0.8529,
+        "fpr": 0.034
+      },
+      "val_tranco_fp": 433,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.0722,
+      "meets_both_fpr_le_3pct": false
+    },
+    {
+      "tau_ai": 0.6,
+      "val_all": {
+        "n": 50673,
+        "tp": 17576,
+        "fp": 771,
+        "tn": 26903,
+        "fn": 5423,
+        "accuracy": 0.8778,
+        "precision": 0.958,
+        "recall": 0.7642,
+        "f1": 0.8502,
+        "fpr": 0.0279
+      },
+      "val_tranco_fp": 359,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.0598,
+      "meets_both_fpr_le_3pct": false
+    },
+    {
+      "tau_ai": 0.65,
+      "val_all": {
+        "n": 50673,
+        "tp": 17382,
+        "fp": 628,
+        "tn": 27046,
+        "fn": 5617,
+        "accuracy": 0.8768,
+        "precision": 0.9651,
+        "recall": 0.7558,
+        "f1": 0.8477,
+        "fpr": 0.0227
+      },
+      "val_tranco_fp": 294,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.049,
+      "meets_both_fpr_le_3pct": false
+    },
+    {
+      "tau_ai": 0.7,
+      "val_all": {
+        "n": 50673,
+        "tp": 17159,
+        "fp": 514,
+        "tn": 27160,
+        "fn": 5840,
+        "accuracy": 0.8746,
+        "precision": 0.9709,
+        "recall": 0.7461,
+        "f1": 0.8438,
+        "fpr": 0.0186
+      },
+      "val_tranco_fp": 243,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.0405,
+      "meets_both_fpr_le_3pct": false
+    },
+    {
+      "tau_ai": 0.75,
+      "val_all": {
+        "n": 50673,
+        "tp": 16954,
+        "fp": 416,
+        "tn": 27258,
+        "fn": 6045,
+        "accuracy": 0.8725,
+        "precision": 0.9761,
+        "recall": 0.7372,
+        "f1": 0.84,
+        "fpr": 0.015
+      },
+      "val_tranco_fp": 196,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.0327,
+      "meets_both_fpr_le_3pct": false
+    },
+    {
+      "tau_ai": 0.8,
+      "val_all": {
+        "n": 50673,
+        "tp": 16676,
+        "fp": 320,
+        "tn": 27354,
+        "fn": 6323,
+        "accuracy": 0.8689,
+        "precision": 0.9812,
+        "recall": 0.7251,
+        "f1": 0.8339,
+        "fpr": 0.0116
+      },
+      "val_tranco_fp": 157,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.0262,
+      "meets_both_fpr_le_3pct": true
+    },
+    {
+      "tau_ai": 0.85,
+      "val_all": {
+        "n": 50673,
+        "tp": 16288,
+        "fp": 247,
+        "tn": 27427,
+        "fn": 6711,
+        "accuracy": 0.8627,
+        "precision": 0.9851,
+        "recall": 0.7082,
+        "f1": 0.824,
+        "fpr": 0.0089
+      },
+      "val_tranco_fp": 121,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.0202,
+      "meets_both_fpr_le_3pct": true
+    },
+    {
+      "tau_ai": 0.9,
+      "val_all": {
+        "n": 50673,
+        "tp": 15742,
+        "fp": 174,
+        "tn": 27500,
+        "fn": 7257,
+        "accuracy": 0.8534,
+        "precision": 0.9891,
+        "recall": 0.6845,
+        "f1": 0.809,
+        "fpr": 0.0063
+      },
+      "val_tranco_fp": 85,
+      "val_tranco_n": 6000,
+      "val_tranco_fpr": 0.0142,
+      "meets_both_fpr_le_3pct": true
+    }
+  ],
+  "chosen_tau_ai_on_val": 0.8,
+  "exported_weights_sha256": "158c041eb5585af5dcfe816c51e476310a2b3397992500861f9545d259e977b9",
+  "exported_vocab_sha256": "563e1208c7f198583f16147f01df4f0028bfa56dcc0ede71dd370b8df1f787ae",
+  "numpy_avg_ms_100runs": 0.528,
+  "elapsed_sec": 184.78
+}

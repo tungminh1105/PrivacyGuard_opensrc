@@ -19,6 +19,7 @@ htmlcov/
 # PyInstaller
 build/
 !dist/
+dist_caitien/
 *.spec
 
 # Project Data & DB
