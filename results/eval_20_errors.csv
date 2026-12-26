@@ -1,0 +1,21 @@
+error_type,dataset,true_label,pred_combined,ai_prob,rule_score,combined_score,rule_reasons,url_defanged
+FP,phishvn,0,1,0.7484,0.0,74.8,,bvnamlienchieu[.]com
+FP,phishvn,0,1,0.7271,0.0,72.7,,mathadong[.]com
+FP,phishvn,0,1,0.7541,0.0,75.4,,benhvien304[.]com[.]vn
+FP,phishvn,0,1,0.4029,0.0,40.3,,znotkcn[.]com
+FP,phishvn,0,1,0.7548,0.0,75.5,,thuvienbinhthuan[.]com[.]vn
+FP,phishvn,0,1,0.7696,0.0,77.0,,benhviendalieuthanhhoa[.]com
+FP,phishvn,0,1,0.5283,0.0,52.8,,thanhtrangcosmetic[.]com
+FP,phishvn,0,1,0.5527,0.0,55.3,,saco[.]asia
+FP,phishvn,0,1,0.4369,0.0,43.7,,shophoanhy[.]com
+FP,phishvn,0,1,0.5374,0.0,53.7,,baoholaodongtot[.]com
+FN,phishvn,1,0,0.2429,0.0,24.3,,youtubercash[.]com
+FN,phishvn,1,0,0.1884,0.0,18.8,,doitacchienluoc[.]com
+FN,phishvn,1,0,0.379,0.0,37.9,,amazou2[.]com
+FN,phishvn,1,0,0.2586,0.0,25.9,,hcmphattrien[.]com
+FN,phishvn,1,0,0.2029,0.0,20.3,,vingroupfund[.]com
+FN,phishvn,1,0,0.3883,0.0,38.8,,armoniaz[.]com[.]co
+FN,phishvn,1,0,0.2843,0.0,28.4,,muathecaore[.]net
+FN,phishvn,1,0,0.1736,10.0,17.4,Tên miền chứa dấu gạch ngang bất thường,my-renewal-log[.]com
+FN,phishvn,1,0,0.1608,0.0,16.1,,phattrienansinh[.]com
+FN,phishvn,1,0,0.2189,10.0,21.9,Tên miền chứa dấu gạch ngang bất thường,marketing-oder[.]com
